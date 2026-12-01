@@ -19,3 +19,9 @@
 # native builds land here (tools/build-native.sh); the release job ships them on the upm branch
 /Packages/com.playplisp.plisp/Runtime/Plugins/
 /Packages/com.playplisp.plisp/Runtime/Plugins.meta
+.vscode/
+*.slnx
+*.sln
+*.csproj
+/Demo/Packages/packages-lock.json
+/Demo/ProjectSettings/
