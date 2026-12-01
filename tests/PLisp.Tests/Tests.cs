@@ -168,13 +168,12 @@ namespace PLisp.Tests
             rb.Script = PlispScript.Create("(ns demo.rock (:require [plisp.unity :as u])) (defn on-update [self state dt] (u/translate! self [0 -1 0]) state)", "demo.rock");
             var spawner = Spawn("Spawner", @"
 (ns demo.spawner (:require [plisp.unity :as u]))
+(defn set-template [self state t] (assoc state :template t))
 (defn on-update [self state dt]
-  (let [r (u/instantiate (u/find-template self) [0 5 0])]
-    (u/active! r true)
-    (update state :n (fnil inc 0))))
-(defn find-template [self] nil)".Replace("(u/find-template self)", "(:template state)"));
-            PlispRuntime.Message(spawner, "set-template", rock);
-            PlispRuntime.Instance.Eval("(ns demo.spawner) (defn set-template [self state t] (assoc state :template t))");
+  (when-let [t (:template state)]
+    (let [r (u/instantiate t [0 5 0])]
+      (u/active! r true)))
+  state)");
             PlispRuntime.Message(spawner, "set-template", rock);
             PlayerLoop.RunFrame();
             PlayerLoop.RunFrame();
