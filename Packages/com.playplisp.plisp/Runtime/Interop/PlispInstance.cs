@@ -194,7 +194,25 @@ namespace PLisp.Interop
         public int KindOf(uint v) { Check(PlispNative.plisp_kind_of(Ptr, v, out var k), "kind-of"); return k; }
         public bool ToBool(uint v) { Check(PlispNative.plisp_to_bool(Ptr, v, out var b), "to-bool"); return b; }
         public long ToInt(uint v) { Check(PlispNative.plisp_to_int(Ptr, v, out var i), "to-int"); return i; }
-        public double ToDouble(uint v) { Check(PlispNative.plisp_to_double(Ptr, v, out var d), "to-double: expected a number"); return d; }
+        public double ToDouble(uint v)
+        {
+            if (PlispNative.plisp_to_double(Ptr, v, out var d) == Status.Ok) return d;
+            // A number typed in a script (0.5) is an exact decimal (CADR-0237), and a ratio is exact too:
+            // plisp_to_double refuses both, so read them from their printed form.
+            if (TryParseNumber(Print(v), out d)) return d;
+            throw new PlispException(Status.Error, "to-double: expected a number, got " + Print(v));
+        }
+
+        static bool TryParseNumber(string s, out double d)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var f = System.Globalization.NumberStyles.Float;
+            s = s.TrimEnd('M', 'N');
+            int slash = s.IndexOf('/');
+            if (slash > 0 && double.TryParse(s.Substring(0, slash).TrimEnd('N'), f, inv, out var n)
+                && double.TryParse(s.Substring(slash + 1), f, inv, out var q) && q != 0) { d = n / q; return true; }
+            return double.TryParse(s, f, inv, out d);
+        }
 
         public double[] ToDoubles(uint v)
         {
@@ -205,7 +223,14 @@ namespace PLisp.Interop
                 buf = new double[(int)(uint)n];
                 st = PlispNative.plisp_to_doubles(Ptr, v, buf, Len(buf.Length), out n);
             }
-            Check(st, "to-doubles: expected a vector of numbers");
+            if (st != Status.Ok)
+            {
+                // A vector with an exact number in it ([0 0.5 0]): convert item by item.
+                if (KindOf(v) != Kind.Vector) Check(st, "to-doubles: expected a vector of numbers");
+                var items = new double[Count(v)];
+                for (int i = 0; i < items.Length; i++) items[i] = ToDouble(Nth(v, i));
+                return items;
+            }
             if ((int)(uint)n == buf.Length) return buf;
             var r = new double[(int)(uint)n];
             Array.Copy(buf, r, r.Length);

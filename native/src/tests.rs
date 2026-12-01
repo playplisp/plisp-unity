@@ -358,3 +358,15 @@ fn vector_helpers() {
     assert_eq!(p.show("(plisp.unity/v* [1 2] 0.5)"), "[0.5 1]");
     assert_eq!(p.show("(plisp.unity/len [3 4])"), "5");
 }
+
+#[test]
+fn a_frame_steps_a_thousand_objects() {
+    let p = unity();
+    p.eval("(ns t.tick) (defn on-update [self state dt] (update state :n (fnil inc 0)))").unwrap();
+    p.eval("(dotimes [i 1000] (plisp.unity.rt/add! i \"t.tick\" {} {}))").unwrap();
+    let t = std::time::Instant::now();
+    p.eval("(plisp.unity.rt/step \"on-update\" 1)").unwrap();
+    let ms = t.elapsed().as_secs_f64() * 1000.0;
+    eprintln!("1000 objects: {ms:.1} ms");
+    assert_eq!(p.show("(plisp.unity.rt/state-of 999)"), "{:n 1}");
+}
