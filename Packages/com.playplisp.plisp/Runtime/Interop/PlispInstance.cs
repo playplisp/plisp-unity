@@ -100,7 +100,7 @@ namespace PLisp.Interop
 
         // ---- host functions -----------------------------------------------------------------------------
 
-        sealed class Entry
+        sealed class HostEntry
         {
             public PlispInstance Instance;
             public HostFunction Fn;
@@ -109,7 +109,7 @@ namespace PLisp.Interop
 
         public void Register(string ns, string name, HostFunction fn)
         {
-            var h = GCHandle.Alloc(new Entry { Instance = this, Fn = fn, Name = ns + "/" + name });
+            var h = GCHandle.Alloc(new HostEntry { Instance = this, Fn = fn, Name = ns + "/" + name });
             pins.Add(h);
             Check(PlispNative.plisp_register(Ptr, CStr(ns), CStr(name), Trampoline, GCHandle.ToIntPtr(h)), "register " + name);
         }
@@ -117,8 +117,8 @@ namespace PLisp.Interop
         [MonoPInvokeCallback(typeof(PlispFn))]
         static int OnHostCall(IntPtr p, IntPtr args, UIntPtr nargs, IntPtr outVal, IntPtr userdata)
         {
-            Entry e;
-            try { e = (Entry)GCHandle.FromIntPtr(userdata).Target; }
+            HostEntry e;
+            try { e = (HostEntry)GCHandle.FromIntPtr(userdata).Target; }
             catch { return Status.Error; }
             try
             {
