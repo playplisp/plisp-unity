@@ -11,7 +11,6 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 [[package]]
 name = "calc-core"
 version = "0.1.0"
-source = "git+https://github.com/playplisp/plisp#f09b459829a24d26886dfb9b04e297d452eff94e"
 dependencies = [
  "num-bigint",
  "num-integer",

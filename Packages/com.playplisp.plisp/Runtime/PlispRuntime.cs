@@ -74,8 +74,17 @@ namespace PLisp
         static void Load(PlispScript s)
         {
             if (loaded.TryGetValue(s.Namespace, out var had) && had == s) return;
-            Eval(s.Source, s.name + ".plisp");
+            EvalScript(s);
             loaded[s.Namespace] = s;
+        }
+
+        // A script can load in the middle of a frame (u/instantiate of an object whose script is new). Its
+        // `ns` form must not leave the instance in another namespace, or the suspended caller's globals stop
+        // resolving, so every script ends by going back to the namespace that was current before it.
+        static void EvalScript(PlispScript s)
+        {
+            var prev = Eval("(symbol (str *ns*))");
+            Eval(s.Source + "\n(in-ns '" + prev + ")", s.name + ".plisp");
         }
 
         /// <summary>Evaluate a script again in the running game (hot reload). State maps stay.</summary>
@@ -85,7 +94,7 @@ namespace PLisp
             if (!loaded.ContainsKey(s.Namespace)) return; // nothing uses it yet
             try
             {
-                Eval(s.Source, s.name + ".plisp");
+                EvalScript(s);
                 loaded[s.Namespace] = s;
                 Cross(() => inst.Call(reloaded, inst.String(s.Namespace)));
                 Debug.Log("p'lisp: reloaded " + s.Namespace);

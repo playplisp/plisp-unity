@@ -358,3 +358,19 @@ fn vector_helpers() {
     assert_eq!(p.show("(plisp.unity/v* [1 2] 0.5)"), "[0.5 1]");
     assert_eq!(p.show("(plisp.unity/len [3 4])"), "5");
 }
+
+/// Loads a script from inside a call, the way u/instantiate loads the clone's script mid-frame. The Unity
+/// runtime ends each script with `(in-ns '<previous>)`: without it the suspended caller loses its own
+/// namespace and its globals stop resolving (a calc-core quirk, reported upstream).
+extern "C" fn load_host(p: *mut Plisp, _: *const u32, _: usize, out: *mut u32, _: *mut c_void) -> Status {
+    let src = "(ns t.b) (def q 1) (in-ns (quote t.a))";
+    unsafe { plisp_eval(p, src.as_ptr() as *const c_char, src.len(), out) }
+}
+
+#[test]
+fn a_script_loaded_during_a_call_keeps_the_callers_namespace() {
+    let p = Inst::new();
+    unsafe { plisp_register(p.0, c"host.l".as_ptr(), c"load".as_ptr(), load_host, ptr::null_mut()) };
+    assert_eq!(p.show("(ns t.a) (def z (atom 1)) (defn g [] (host.l/load) @z) (ns user) (t.a/g)"), "1");
+    assert_eq!(p.show("t.b/q"), "1");
+}
