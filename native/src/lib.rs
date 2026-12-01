@@ -10,9 +10,10 @@
 
 #![allow(clippy::missing_safety_doc)]
 
+mod compat;
 mod rt;
 
-use calc_core::{Value, host, value::Gc};
+use calc_core::{Value, value::Gc};
 use rt::Runtime;
 use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, CString, c_char, c_void};
@@ -283,11 +284,11 @@ pub unsafe extern "C" fn plisp_register(
             };
             let raw = p as usize;
             let ud = userdata as usize;
-            let hf: host::HostFn =
+            let hf: compat::HostFn =
                 Gc::new(move |args: &mut [Value]| call_host(raw as *mut Plisp, f, ud, args));
-            match host::register(&pr.rt.env, ns, name, hf) {
-                Ok(_) => OK,
-                Err(e) => pr.fail(ERROR, e.to_string()),
+            match compat::register(&pr.rt, ns, name, hf) {
+                Ok(()) => OK,
+                Err(e) => pr.fail(ERROR, e),
             }
         })
     }

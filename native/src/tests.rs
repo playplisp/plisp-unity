@@ -175,6 +175,8 @@ fn host_functions_work_and_fail_cleanly() {
             .unwrap_err()
             .contains("integers only")
     );
+    // A function value cannot cross as EDN text, so re-entry with one needs the `host` feature.
+    #[cfg(feature = "host")]
     assert_eq!(p.show("(host.t/twice inc 5)"), "7");
     // the handle table does not grow across many calls
     let before = unsafe { &*p.0 }.handles.borrow().len();

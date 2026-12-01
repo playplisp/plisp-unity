@@ -16,7 +16,8 @@ Write Unity game logic in [p'lisp](https://playplisp.com), a small Clojure, and 
 
 Save the file while the game plays and the next frame runs the new code. Each object keeps its state.
 
-**Status: early.** It runs in the Unity editor on desktop. Live eval from Calva or CIDER arrives with the next
+**Status: early.** It runs in the Unity editor on desktop. Until the p'lisp runtime publishes its host-function
+API, host calls cross as EDN text (the default build); `cargo build --features host` uses the direct path. Live eval from Calva or CIDER arrives with the next
 native library. Mobile, consoles and the web come later.
 
 ## Try the demo
