@@ -22,6 +22,8 @@ namespace PLisp
         static uint step, add, message, remove, reloaded, defines;
         static readonly Dictionary<string, PlispScript> loaded = new Dictionary<string, PlispScript>();
         static readonly Dictionary<PlispBehaviour, long> ids = new Dictionary<PlispBehaviour, long>();
+        static readonly List<PlispBehaviour> pending = new List<PlispBehaviour>();
+        static int crossing;
         static IntPtr nrepl;
         static bool loopInstalled;
 
@@ -67,6 +69,8 @@ namespace PLisp
             inst = null;
             loaded.Clear();
             ids.Clear();
+            pending.Clear();
+            crossing = 0;
         }
 
         // ---- scripts --------------------------------------------------------------------------------------
@@ -74,17 +78,8 @@ namespace PLisp
         static void Load(PlispScript s)
         {
             if (loaded.TryGetValue(s.Namespace, out var had) && had == s) return;
-            EvalScript(s);
+            Eval(s.Source, s.name + ".plisp");
             loaded[s.Namespace] = s;
-        }
-
-        // A script can load in the middle of a frame (u/instantiate of an object whose script is new). Its
-        // `ns` form must not leave the instance in another namespace, or the suspended caller's globals stop
-        // resolving, so every script ends by going back to the namespace that was current before it.
-        static void EvalScript(PlispScript s)
-        {
-            var prev = Eval("(symbol (str *ns*))");
-            Eval(s.Source + "\n(in-ns '" + prev + ")", s.name + ".plisp");
         }
 
         /// <summary>Evaluate a script again in the running game (hot reload). State maps stay.</summary>
@@ -94,7 +89,7 @@ namespace PLisp
             if (!loaded.ContainsKey(s.Namespace)) return; // nothing uses it yet
             try
             {
-                EvalScript(s);
+                Eval(s.Source, s.name + ".plisp");
                 loaded[s.Namespace] = s;
                 Cross(() => inst.Call(reloaded, inst.String(s.Namespace)));
                 Debug.Log("p'lisp: reloaded " + s.Namespace);
@@ -118,6 +113,14 @@ namespace PLisp
             if (b.Script == null) { Debug.LogWarning("p'lisp: " + b.name + " has a PlispBehaviour with no script", b); return; }
             if (string.IsNullOrEmpty(b.Script.Namespace)) { Debug.LogError("p'lisp: " + b.Script.name + ".plisp has no (ns ...) form", b); return; }
             var p = Ensure();
+            // An object made during a crossing (u/instantiate in on-update) whose script is new waits until the
+            // crossing ends: loading runs an `ns` form, and an `ns` inside a running call leaves the suspended
+            // caller in the wrong namespace (calc-core keeps a namespace that a call entered).
+            if (crossing > 0 && !(loaded.TryGetValue(b.Script.Namespace, out var had) && had == b.Script))
+            {
+                if (!pending.Contains(b)) pending.Add(b);
+                return;
+            }
             try { Load(b.Script); }
             catch (PlispException e) { Debug.LogError("p'lisp: " + b.Script.name + ".plisp: " + e.Message, b); return; }
             long id = p.Objects.IdOf(b);
@@ -142,6 +145,7 @@ namespace PLisp
 
         internal static void Remove(PlispBehaviour b)
         {
+            pending.Remove(b);
             if (!Running || !ids.TryGetValue(b, out var id)) return;
             ids.Remove(b);
             Cross(() => Report(inst.Call(remove, inst.Int(id)), b));
@@ -170,9 +174,20 @@ namespace PLisp
         static void Cross(Action a)
         {
             var f = inst.FramePush();
+            crossing++;
             try { a(); }
             catch (PlispException e) { Debug.LogError("p'lisp: " + e.Message); }
-            finally { if (Running) inst.FramePop(f); }
+            finally
+            {
+                crossing--;
+                if (Running) inst.FramePop(f);
+            }
+            if (crossing == 0 && pending.Count > 0 && Running)
+            {
+                var now = pending.ToArray();
+                pending.Clear();
+                foreach (var b in now) if (b != null && !ids.ContainsKey(b)) Add(b);
+            }
         }
 
         static void Report(uint err, UnityEngine.Object ctx)
