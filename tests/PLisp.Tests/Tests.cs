@@ -179,7 +179,7 @@ namespace PLisp.Tests
             PlayerLoop.RunFrame();
             var clones = GameObject.all.Where(g => g.name == "Rock(Clone)" && !g.destroyed).ToList();
             Assert.Equal(2, clones.Count);
-            Assert.DoesNotContain(UnityEngine.Debug.Logs, l => l.StartsWith("error"));
+            Assert.True(!UnityEngine.Debug.Logs.Any(l => l.StartsWith("error")), string.Join("\n", UnityEngine.Debug.Logs));
             Assert.Equal(4f, clones[0].transform.position.y); // spawned at 5, moved one frame
         }
 
