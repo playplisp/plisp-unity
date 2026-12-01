@@ -14,7 +14,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 # The p'lisp runtime, from the public repo. Language only.
-calc-core = { git = "https://github.com/playplisp/plisp", default-features = false }
+calc-core = { git = "https://github.com/playplisp/plisp", rev = "f09b459829a24d26886dfb9b04e297d452eff94e", default-features = false }
 num-bigint = "0.4"
 
 [features]
