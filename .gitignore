@@ -1,0 +1,21 @@
+/target
+/native/target
+.cargo/config.toml
+# Unity
+/Demo/[Ll]ibrary/
+/Demo/[Tt]emp/
+/Demo/[Oo]bj/
+/Demo/[Bb]uild*/
+/Demo/[Ll]ogs/
+/Demo/[Uu]ser[Ss]ettings/
+/Demo/*.csproj
+/Demo/*.sln
+/Demo/.vs/
+/Demo/.nrepl-port
+# .NET tests
+/tests/**/bin/
+/tests/**/obj/
+.DS_Store
+# native builds land here (tools/build-native.sh); the release job ships them on the upm branch
+/Packages/com.playplisp.plisp/Runtime/Plugins/
+/Packages/com.playplisp.plisp/Runtime/Plugins.meta

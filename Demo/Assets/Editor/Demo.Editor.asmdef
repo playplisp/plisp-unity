@@ -1,0 +1,6 @@
+{
+    "name": "Demo.Editor",
+    "references": ["PLisp"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}

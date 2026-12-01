@@ -1,0 +1,39 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  DOTNET_NOLOGO: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - name: Native library tests
+        working-directory: native
+        run: cargo test
+      - name: Build the native library
+        working-directory: native
+        run: cargo build
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: C# tests (the package's Runtime against UnityEngine stubs and the native library)
+        run: dotnet test tests/PLisp.Tests
+      - name: Package metadata
+        run: |
+          python3 tools/check_metas.py
+          python3 -c "import json; json.load(open('Packages/com.playplisp.plisp/package.json'))"

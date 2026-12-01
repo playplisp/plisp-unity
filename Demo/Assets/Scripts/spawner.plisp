@@ -1,0 +1,17 @@
+;; Drops a rock from the top of the screen every `every` seconds. The rock is a copy of the inactive child
+;; called "Rock", which runs rock.plisp.
+(ns demo.spawner
+  (:require [plisp.unity :as u]))
+
+(def every 0.4)
+
+(defn awake [self state]
+  (assoc state :rock (u/child self "Rock") :wait 0))
+
+(defn on-update [self state dt]
+  (if (pos? (:wait state))
+    (update state :wait - dt)
+    (let [[x0 _ x1 y1] (u/screen-bounds)
+          rock (u/instantiate (:rock state) [(u/random x0 x1) (+ y1 1) 0])]
+      (u/active! rock true)
+      (assoc state :wait every))))
