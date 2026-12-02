@@ -153,78 +153,120 @@ namespace PLisp.Editor
     [CustomEditor(typeof(PlispBehaviour))]
     public class PlispBehaviourEditor : UnityEditor.Editor
     {
+        void OnEnable()
+        {
+            Undo.undoRedoPerformed += AfterUndo;
+            PlispRuntime.SavedFieldsChanged += MarkChanged;
+        }
+
+        void OnDisable()
+        {
+            Undo.undoRedoPerformed -= AfterUndo;
+            PlispRuntime.SavedFieldsChanged -= MarkChanged;
+        }
+
+        void AfterUndo()
+        {
+            foreach (var t in targets) PlispRuntime.ResyncFields((PlispBehaviour)t);
+            SceneView.RepaintAll();
+            Repaint();
+        }
+
+        static void MarkChanged(PlispBehaviour b)
+        {
+            if (b == null || EditorApplication.isPlaying) return;
+            EditorUtility.SetDirty(b);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(b);
+        }
+
         public override void OnInspectorGUI()
         {
-            DrawDefaultInspector();
+            serializedObject.Update();
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("script"));
+            serializedObject.ApplyModifiedProperties();
             var b = (PlispBehaviour)target;
-            if (b.Script != null) EditorGUILayout.LabelField("Namespace", b.Script.Namespace);
-            var values = PlispRuntime.Tunables(b);
-            if (values.Count == 0)
-            {
-                if (b.Script != null && !EditorApplication.isPlaying)
-                    EditorGUILayout.HelpBox("Press Play to see and change this script's values here. Add (def execute-always true) to the script to run it in edit mode too.", MessageType.None);
-                return;
-            }
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField(EditorApplication.isPlaying ? "Script values (live)" : "Script values (live, edit mode)", EditorStyles.boldLabel);
-            foreach (var t in values)
+            if (b.Script == null) return;
+            EditorGUILayout.LabelField("Namespace", b.Script.Namespace);
+            var rows = PlispRuntime.Fields(b);
+            if (rows.Count > 0) EditorGUILayout.Space();
+            foreach (var t in rows)
             {
                 object changed = null;
+                bool revert = false;
+                var label = ObjectNames.NicifyVariableName(t.Name.Replace('-', '_'));
+                EditorGUILayout.BeginHorizontal();
+                var bold = EditorStyles.label.fontStyle;
+                if (t.Overridden) EditorStyles.label.fontStyle = FontStyle.Bold;
                 EditorGUI.BeginChangeCheck();
                 switch (t.Value)
                 {
                     case bool on:
                     {
-                        var nb = EditorGUILayout.Toggle(t.Name, on);
+                        var nb = EditorGUILayout.Toggle(label, on);
                         if (EditorGUI.EndChangeCheck()) changed = nb;
                         break;
                     }
                     case long l:
                     {
                         var nl = t.Min.HasValue && t.Max.HasValue
-                            ? EditorGUILayout.IntSlider(t.Name, (int)l, (int)t.Min.Value, (int)t.Max.Value)
-                            : EditorGUILayout.LongField(t.Name, l);
+                            ? EditorGUILayout.IntSlider(label, (int)l, (int)t.Min.Value, (int)t.Max.Value)
+                            : EditorGUILayout.LongField(label, l);
                         if (EditorGUI.EndChangeCheck()) changed = (long)nl;
                         break;
                     }
                     case double d:
                     {
                         var nd = t.Min.HasValue && t.Max.HasValue
-                            ? EditorGUILayout.Slider(t.Name, (float)d, (float)t.Min.Value, (float)t.Max.Value)
-                            : EditorGUILayout.DoubleField(t.Name, d);
+                            ? EditorGUILayout.Slider(label, (float)d, (float)t.Min.Value, (float)t.Max.Value)
+                            : EditorGUILayout.DoubleField(label, d);
                         if (EditorGUI.EndChangeCheck()) changed = (double)nd;
                         break;
                     }
                     case double[] v:
                     {
-                        var nv = VectorField(t.Name, v);
+                        var nv = VectorField(label, t.Name, v);
                         if (EditorGUI.EndChangeCheck()) changed = nv;
+                        break;
+                    }
+                    case string str:
+                    {
+                        var ns = EditorGUILayout.TextField(label, str);
+                        if (EditorGUI.EndChangeCheck()) changed = ns;
                         break;
                     }
                     default:
                         EditorGUI.EndChangeCheck();
+                        EditorGUILayout.LabelField(label, t.Value == null ? "nil" : t.Value.ToString());
                         break;
                 }
-                if (changed != null)
+                EditorStyles.label.fontStyle = bold;
+                if (t.Overridden && GUILayout.Button(new GUIContent("\u21ba", "Revert to the script's default"), GUILayout.Width(24)))
+                    revert = true;
+                EditorGUILayout.EndHorizontal();
+                if (changed != null || revert)
                 {
-                    PlispRuntime.Tune(b, t.Name, changed);
+                    Undo.RecordObject(b, "Change " + label);
+                    if (revert) PlispRuntime.RevertField(b, t.Name);
+                    else PlispRuntime.SetField(b, t.Name, changed);
+                    MarkChanged(b);
                     SceneView.RepaintAll();
                 }
             }
-            EditorGUILayout.HelpBox("These changes are not saved. To keep one, change the (def ...) in the script and save it. "
-                + "Add ^{:export [:double {:min 0 :max 30}]} to a def to get a slider.", MessageType.None);
+            if (rows.Count == 0)
+                EditorGUILayout.HelpBox("Add ^{:export [:double {:min 0 :max 30}]} to a def to make it a field of this object, with a slider. "
+                    + "The script reads it as (:speed state).", MessageType.None);
             if (EditorApplication.isPlaying)
             {
                 EditorGUILayout.Space();
                 EditorGUILayout.LabelField("State", EditorStyles.boldLabel);
                 EditorGUILayout.SelectableLabel(b.State, EditorStyles.wordWrappedLabel, GUILayout.MinHeight(40));
+                Repaint();
             }
-            Repaint();
         }
 
-        static double[] VectorField(string label, double[] v)
+        static double[] VectorField(string label, string name, double[] v)
         {
-            if (v.Length == 4 && label.Contains("colo"))
+            if (v.Length == 4 && name.Contains("colo"))
             {
                 var c = EditorGUILayout.ColorField(label, new Color((float)v[0], (float)v[1], (float)v[2], (float)v[3]));
                 return new double[] { c.r, c.g, c.b, c.a };

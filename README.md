@@ -58,6 +58,30 @@ The per-frame functions are `on-update` and friends, not `update`, so a script n
 `clojure.core/update`. A missing function costs nothing. An error in one object is logged once; that object
 pauses until you save its file again, and the rest of the game runs on.
 
+### Fields in the Inspector
+
+A def with an `:export` schema is a field of each object that runs the script, like a public field of a C#
+script:
+
+```clojure
+(def ^{:export [:double {:min 0 :max 30}]} speed 7)   ; a slider from 0 to 30
+
+(defn on-update [self state dt]
+  (u/translate! self [(* (:speed state) dt) 0 0])
+  state)
+```
+
+- The def is the default. The script reads this object's value from its state: `(:speed state)`.
+- A value you set in the Inspector belongs to that object only. It shows in bold, is saved with the scene or
+  prefab, and works with Undo. The revert button goes back to the default.
+- In Play, the Inspector shows and changes the live game value. As with any Unity field, changes made in Play
+  are undone when Play stops.
+- A new default (you edit the def and save, or eval it over nREPL) reaches every object that has no value of
+  its own and has not changed the value itself. A value the game changed, such as lives going from 3 to 2,
+  stays.
+- `(u/set-field! obj :speed 20)` sets an object's field from code, like the Inspector does.
+- Plain defs without `:export` stay private to the script and do not show in the Inspector.
+
 ## `plisp.unity`
 
 | Call | Does |
@@ -69,6 +93,7 @@ pauses until you save its file again, and the rest of the game runs on.
 | `(u/instantiate obj [x y z])`, `(u/active! obj true)`, `(u/destroy obj)` | Making and removing |
 | `(u/call obj :method args…)`, `(u/call-static "UnityEngine.Mathf" :perlin-noise x y)`, `(u/get obj :prop)`, `(u/set! obj [:prop :x] v)` | Anything else, through reflection. `:move-towards` means `MoveTowards`, `:local-scale` means `localScale` |
 | `(u/send obj :fn args…)`, `(u/emit self :name args…)` | Talk to another script, or raise `PlispBehaviour.Emitted` for C# |
+| `(u/set-field! obj :speed 20)` | Give one object its own value for a field, as the Inspector does |
 | `(u/screen-bounds)`, `(u/random lo hi)`, `(u/time)`, `(u/log …)` | Helpers |
 | `u/v+`, `u/v-`, `u/v*`, `u/dot`, `u/len`, `u/norm`, `u/clamp` | Vector maths on `[x y z]` |
 

@@ -33,6 +33,8 @@
 
 (defn defines? [ns f] (some? (lookup ns f)))
 
+(declare follow-defaults! export-vars)
+
 (def pending (atom nil))   ; during a step: id -> state that a message set, written back at its end
 
 (defn- state [id o] (if-let [p @pending] (get p id (:state o)) (:state o)))
@@ -68,6 +70,7 @@
   objects map copies it, so one assoc per object would cost objects squared per frame. A message sent
   during the step lands in `pending` and wins over the tick's own result."
   [phase dt]
+  (follow-defaults!)
   (reset! pending {})
   (let [[errs news]
         (try
@@ -84,8 +87,14 @@
              (fn [m] (into {} (map (fn [[id o]] (if-let [s (get news id)] [id (assoc o :state s)] [id o]))) m))))
     errs))
 
-(defn add! [id ns self state]
-  (swap! objects assoc id {:ns ns :self self :state state})
+(declare field-defaults)
+
+(defn add!
+  "Register an object. overrides is {\"speed\" 20}: the field values saved on this object's component. The
+  state starts with every field of the script, its saved value or the def's default."
+  [id ns self state overrides]
+  (let [fields (merge (field-defaults ns) (into {} (map (fn [[k v]] [(keyword k) v])) overrides))]
+    (swap! objects assoc id {:ns ns :self self :state (merge fields state) :overrides (set (keys overrides))}))
   (swap! failed disj id)
   (run id "awake" []))
 
@@ -103,12 +112,17 @@
   "After a namespace is evaluated again: look its functions up afresh and give its failed objects another go."
   [ns]
   (swap! vars (fn [m] (into {} (remove (fn [[[n _] _]] (= n ns)) m))))
+  (swap! export-vars dissoc ns)
   (swap! failed (fn [s] (set (remove #(= ns (:ns (get @objects %))) s))))
   nil)
 
-(defn- tunable? [x]
-  (or (number? x) (boolean? x)
-      (and (vector? x) (<= 2 (count x) 4) (every? number? x))))
+;; Fields: a def with an :export schema is a field of every object that runs the script, like a public field
+;; of a C# script. The def is the default. Each object keeps its own value in its state under the keyword
+;; (:speed state), and the Inspector shows and edits that. A value saved on the component overrides the
+;; default; an object without an override follows the def, also when it changes (nREPL, hot reload).
+
+(def export-vars (atom {}))   ; ns -> [[name var] ...] of its :export defs
+(def seen-defaults (atom {})) ; ns -> {:speed 7 ...} as of the last frame
 
 (defn- export-range
   "[min max] from a def's :export schema, such as [:double {:min 0 :max 30}] (docs/design/data-schemas.md in
@@ -119,20 +133,71 @@
     (when (and (number? (:min props)) (number? (:max props)))
       [(:min props) (:max props)])))
 
-(defn tunables
-  "The namespace's public defs that the Inspector can show and change: numbers, booleans and vectors of 2 to 4
-  numbers. Returns [[name value min-or-nil max-or-nil] ...], sorted by name; min and max come from an
-  :export schema on the def and make the Inspector show a slider."
-  [ns]
-  (if-let [n (find-ns (symbol ns))]
-    (->> (ns-publics n)
-         (keep (fn [[k v]]
-                 (let [x @v]
-                   (when (and (not (fn? x)) (tunable? x) (not= (str k) "execute-always"))
-                     (let [[lo hi] (export-range v)] [(str k) x lo hi])))))
-         (sort-by first)
-         vec)
-    []))
+(defn- exports-of [ns]
+  (or (get @export-vars ns)
+      (let [xs (if-let [n (find-ns (symbol ns))]
+                 (->> (ns-publics n)
+                      (filter (fn [[_ v]] (some? (:export (meta v)))))
+                      (map (fn [[k v]] [(str k) v]))
+                      (sort-by first)
+                      vec)
+                 [])]
+        (swap! export-vars assoc ns xs)
+        xs)))
+
+(defn field-defaults [ns]
+  (into {} (map (fn [[k v]] [(keyword k) @v])) (exports-of ns)))
+
+(defn- follow-defaults!
+  "Objects without an override take a def's new default (an nREPL def or a reload changed it), unless their
+  script changed the value: an object whose lives went from 3 to 2 keeps 2. Runs only when a default changed,
+  so an eval such as (+ 1 2) never touches state."
+  []
+  (doseq [ns (distinct (map :ns (vals @objects)))]
+    (let [now (field-defaults ns)
+          was (get @seen-defaults ns)]
+      (when (and was (not= now was))
+        (let [changed (filter (fn [[k v]] (not= v (get was k))) now)]
+          (swap! objects
+                 (fn [m]
+                   (into {} (map (fn [[id o]]
+                                   (if (= ns (:ns o))
+                                     [id (update o :state
+                                                 (fn [st] (reduce (fn [st [k v]]
+                                                                    (if (or (contains? (:overrides o) (name k)) (not= (get st k) (get was k))) st (assoc st k v)))
+                                                                  st changed)))]
+                                     [id o])))
+                         m)))))
+      (when (not= now was) (swap! seen-defaults assoc ns now)))))
+
+(defn fields
+  "The Inspector's rows for one object: [[name value min max overridden?] ...]. Without a running object
+  (an edit-mode script that is not execute-always), values are the saved overrides or the defaults."
+  [ns id overrides]
+  (let [o (get @objects id)
+        st (when o (state id o))
+        over (if o (:overrides o) (set (keys overrides)))]
+    (vec (for [[k v] (exports-of ns)
+               :let [kw (keyword k)
+                     x (cond o (get st kw)
+                             (contains? overrides k) (get overrides k)
+                             :else @v)
+                     [lo hi] (export-range v)]]
+           [k x lo hi (contains? over k)]))))
+
+(defn set-field!
+  "Set one object's field. override? true keeps it as this object's own value; false goes back to following
+  the def (and takes the default now)."
+  [id k v override?]
+  (when-let [o (get @objects id)]
+    (let [kw (keyword k)
+          v (if override? v (get (field-defaults (:ns o)) kw))]
+      (swap! objects update id
+             (fn [o] (-> o
+                         (assoc-in [:state kw] v)
+                         (update :overrides (if override? conj disj) k))))
+      (when-let [p @pending] (when (contains? p id) (swap! pending assoc-in [id kw] v)))))
+  nil)
 
 (defn edit?
   "True when the namespace asks to run in edit mode: (def execute-always true)."
@@ -140,9 +205,3 @@
   (if-let [n (find-ns (symbol ns))]
     (if-let [v (get (ns-publics n) 'execute-always)] (true? @v) false)
     false))
-
-(defn tune!
-  "Set ns/name to v in the running game. Code that reads the def sees the new value on its next frame."
-  [ns name v]
-  (alter-var-root (ns-resolve (symbol ns) (symbol name)) (constantly v))
-  nil)

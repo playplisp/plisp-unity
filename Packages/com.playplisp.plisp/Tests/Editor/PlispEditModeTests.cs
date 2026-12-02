@@ -14,7 +14,7 @@ namespace PLisp.Tests
 (ns test.spinner (:require [plisp.unity :as u]))
 (def execute-always true)
 (def ^{:export [:double {:min 0 :max 10}]} step 1)
-(defn on-update [self state dt] (u/translate! self [step 0 0]) state)";
+(defn on-update [self state dt] (u/translate! self [(:step state) 0 0]) state)";
 
         GameObject go;
 
@@ -45,12 +45,15 @@ namespace PLisp.Tests
             var b = Spawn(Spinner, "test.spinner");
             Assert.IsTrue(PlispRuntime.EditorTick(0.016f));
             Assert.AreEqual(1f, b.transform.position.x, 1e-4);
-            var step = PlispRuntime.Tunables(b).Find(t => t.Name == "step");
+            var step = PlispRuntime.Fields(b).Find(t => t.Name == "step");
             Assert.AreEqual(0.0, step.Min);
             Assert.AreEqual(10.0, step.Max);
-            PlispRuntime.Tune(b, "step", 3.0);
+            Assert.IsFalse(step.Overridden);
+            PlispRuntime.SetField(b, "step", 3.0);
             PlispRuntime.EditorTick(0.016f);
             Assert.AreEqual(4f, b.transform.position.x, 1e-4);
+            Assert.AreEqual("3.0", b.SavedField("step"), "an Inspector value is saved on this object");
+            Assert.IsTrue(PlispRuntime.Fields(b).Find(t => t.Name == "step").Overridden);
         }
 
         [Test]
@@ -88,7 +91,7 @@ namespace PLisp.Tests
             }
             var before = b.transform.position.x;
             PlispRuntime.EditorTick(0.016f);
-            Assert.AreEqual(5f, b.transform.position.x - before, 1e-4, "a def changed over nREPL drives the next edit-mode frame");
+            Assert.AreEqual(5f, b.transform.position.x - before, 1e-4, "a def changed over nREPL is the new default of an object that follows it");
         }
     }
 }
