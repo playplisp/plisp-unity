@@ -13,6 +13,8 @@ env:
   DOTNET_NOLOGO: true
 
 jobs:
+  # The package's C# under plain .NET (UnityEngine stubs) against p'lisp's real C library, built for Linux
+  # from the revision in tools/PLISP_REV. Windows and macOS builds run only for a release (release.yml).
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -21,34 +23,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: native
-      - name: Native library tests
-        working-directory: native
-        run: cargo test
-      - name: Build the native library
-        working-directory: native
-        run: cargo build
+          workspaces: .plisp-src
+          key: ${{ hashFiles('tools/PLISP_REV') }}
+      - name: Build p'lisp's C library
+        run: bash tools/build-native.sh
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - name: C# tests (the package's Runtime against UnityEngine stubs and the native library)
+      - name: C# tests
         run: dotnet test tests/PLisp.Tests
       - name: Package metadata
         run: |
-          python3 tools/check_metas.py
+          python3 tools/check_metas.py --check
           python3 -c "import json; json.load(open('Packages/com.playplisp.plisp/package.json'))"
-
-  # Compiles the package's C# with no native library, so a C# break shows even while the native build waits
-  # on the p'lisp runtime's host functions reaching the public repo.
-  csharp-build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 8.0.x
-      - name: Build the C# against UnityEngine stubs
-        run: dotnet build tests/PLisp.Tests
-      - name: Package metadata
-        run: python3 tools/check_metas.py --check

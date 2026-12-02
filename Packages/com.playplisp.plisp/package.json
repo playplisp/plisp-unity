@@ -5,10 +5,26 @@
   "description": "p'lisp (Clojure for tiny places) as a scripting language for Unity: .plisp scripts on GameObjects, hot reload while the game plays, and a REPL.",
   "unity": "2021.3",
   "license": "MIT",
-  "author": { "name": "p'lisp", "email": "hello@playplisp.com", "url": "https://playplisp.com" },
-  "keywords": ["clojure", "lisp", "scripting", "repl"],
+  "author": {
+    "name": "p'lisp",
+    "email": "hello@playplisp.com",
+    "url": "https://playplisp.com"
+  },
+  "keywords": [
+    "clojure",
+    "lisp",
+    "scripting",
+    "repl"
+  ],
   "dependencies": {
     "com.unity.modules.physics": "1.0.0",
     "com.unity.modules.physics2d": "1.0.0"
-  }
+  },
+  "samples": [
+    {
+      "displayName": "Dodge",
+      "description": "A ship you steer with the arrow keys and rocks that fall, all in p'lisp. Importing it builds the scene and opens it: press Play, then edit Scripts/ship.plisp while it runs.",
+      "path": "Samples~/Dodge"
+    }
+  ]
 }

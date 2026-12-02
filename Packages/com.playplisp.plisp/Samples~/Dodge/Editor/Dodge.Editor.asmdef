@@ -1,5 +1,5 @@
 {
-    "name": "Demo.Editor",
+    "name": "PLisp.Samples.Dodge.Editor",
     "references": ["PLisp"],
     "includePlatforms": ["Editor"],
     "autoReferenced": false

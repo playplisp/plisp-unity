@@ -1,6 +1,5 @@
-/target
-/native/target
-.cargo/config.toml
+# the p'lisp source that tools/build-native.sh builds the C library from
+/.plisp-src/
 # Unity
 /Demo/[Ll]ibrary/
 /Demo/[Tt]emp/
@@ -20,8 +19,9 @@
 /Packages/com.playplisp.plisp/Runtime/Plugins/
 /Packages/com.playplisp.plisp/Runtime/Plugins.meta
 .vscode/
-*.slnx
-*.sln
-*.csproj
+/Demo/*.slnx
 /Demo/Packages/packages-lock.json
-/Demo/ProjectSettings/
+/Demo/ProjectSettings/*
+!/Demo/ProjectSettings/ProjectVersion.txt
+/Demo/Assets/Samples/
+/Demo/Assets/Samples.meta

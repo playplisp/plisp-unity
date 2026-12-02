@@ -162,7 +162,7 @@ namespace UnityEngine
     public class Collision { public GameObject gameObject; }
 
     public static class Time { public static float time, deltaTime = 0.016f, fixedDeltaTime = 0.02f; }
-    public enum KeyCode { None, Space, A, D, LeftArrow, RightArrow }
+    public enum KeyCode { None, Space, A, D, S, W, LeftArrow, RightArrow, UpArrow, DownArrow, Return, LeftControl, RightControl }
     public static class Input
     {
         public static readonly Dictionary<string, float> Axes = new Dictionary<string, float>();

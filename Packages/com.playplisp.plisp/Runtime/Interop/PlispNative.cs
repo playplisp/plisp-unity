@@ -38,7 +38,7 @@ namespace PLisp.Interop
 #if (UNITY_IOS || UNITY_WEBGL) && !UNITY_EDITOR
         const string Lib = "__Internal";
 #else
-        const string Lib = "plisp";
+        const string Lib = "plisp_capi";
 #endif
         const CallingConvention C = CallingConvention.Cdecl;
 

@@ -71,9 +71,9 @@ namespace PLisp
             });
 
             // input (the Input Manager)
-            R("axis", (q, a) => q.Double(Input.GetAxis(q.ToStr(Arg(a, 0, "axis")))));
-            R("key?", (q, a) => q.Bool(Input.GetKey(Key(q, Arg(a, 0, "key?")))));
-            R("key-down?", (q, a) => q.Bool(Input.GetKeyDown(Key(q, Arg(a, 0, "key-down?")))));
+            R("axis", (q, a) => q.Double(Keys.Axis(q.ToStr(Arg(a, 0, "axis")))));
+            R("key?", (q, a) => q.Bool(Keys.Held(Key(q, Arg(a, 0, "key?")))));
+            R("key-down?", (q, a) => q.Bool(Keys.Pressed(Key(q, Arg(a, 0, "key-down?")))));
 
             // fast natives: Transform and colour, no reflection
             R("position", (q, a) => q.ToVal(Tr(q, Arg(a, 0, "position")).position));
@@ -202,6 +202,84 @@ namespace PLisp
             if (inner == null) throw new NullReferenceException(path[0] + " is null");
             SetPath(q, inner, path.Skip(1).ToArray(), value); // inner is a boxed copy when it is a struct
             if (inner.GetType().IsValueType) Reflect.SetMember(o, o.GetType(), path[0], inner);
+        }
+    }
+
+    /// <summary>Keyboard input that works with either input setting. A Unity 6 project set to the Input System
+    /// package only throws from UnityEngine.Input, so then it reads UnityEngine.InputSystem.Keyboard.current
+    /// by reflection (the package is optional, so this assembly does not reference it).</summary>
+    static class Keys
+    {
+        static bool? legacy;
+        static System.Reflection.PropertyInfo current, keyIndexer, isPressed, wasPressed;
+
+        static bool Legacy()
+        {
+            if (legacy.HasValue) return legacy.Value;
+            try { Input.GetKey(KeyCode.Space); legacy = true; }
+            catch (InvalidOperationException) { legacy = false; }
+            return legacy.Value;
+        }
+
+        static object Control(KeyCode k)
+        {
+            if (current == null)
+            {
+                var kb = Type.GetType("UnityEngine.InputSystem.Keyboard, Unity.InputSystem");
+                if (kb == null) return null;
+                current = kb.GetProperty("current");
+                keyIndexer = kb.GetProperty("Item", new[] { Type.GetType("UnityEngine.InputSystem.Key, Unity.InputSystem") });
+                var ctl = Type.GetType("UnityEngine.InputSystem.Controls.ButtonControl, Unity.InputSystem");
+                isPressed = ctl.GetProperty("isPressed");
+                wasPressed = ctl.GetProperty("wasPressedThisFrame");
+            }
+            var board = current.GetValue(null);
+            if (board == null) return null;
+            var keyType = keyIndexer.GetIndexParameters()[0].ParameterType;
+            var name = KeyName(k);
+            if (!Enum.IsDefined(keyType, name)) return null;
+            return keyIndexer.GetValue(board, new[] { Enum.Parse(keyType, name) });
+        }
+
+        static string KeyName(KeyCode k)
+        {
+            var n = k.ToString();
+            if (n.StartsWith("Alpha")) return "Digit" + n.Substring(5);
+            switch (k)
+            {
+                case KeyCode.UpArrow: return "UpArrow";
+                case KeyCode.DownArrow: return "DownArrow";
+                case KeyCode.LeftArrow: return "LeftArrow";
+                case KeyCode.RightArrow: return "RightArrow";
+                case KeyCode.Return: return "Enter";
+                case KeyCode.LeftControl: return "LeftCtrl";
+                case KeyCode.RightControl: return "RightCtrl";
+            }
+            return n;
+        }
+
+        public static bool Held(KeyCode k)
+        {
+            if (Legacy()) return Input.GetKey(k);
+            var c = Control(k);
+            return c != null && (bool)isPressed.GetValue(c);
+        }
+
+        public static bool Pressed(KeyCode k)
+        {
+            if (Legacy()) return Input.GetKeyDown(k);
+            var c = Control(k);
+            return c != null && (bool)wasPressed.GetValue(c);
+        }
+
+        public static float Axis(string name)
+        {
+            if (Legacy()) return Input.GetAxis(name);
+            bool h = name == "Horizontal";
+            if (!h && name != "Vertical") return 0;
+            float plus = Held(h ? KeyCode.RightArrow : KeyCode.UpArrow) || Held(h ? KeyCode.D : KeyCode.W) ? 1 : 0;
+            float minus = Held(h ? KeyCode.LeftArrow : KeyCode.DownArrow) || Held(h ? KeyCode.A : KeyCode.S) ? 1 : 0;
+            return plus - minus;
         }
     }
 }

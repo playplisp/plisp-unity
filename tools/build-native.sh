@@ -1,43 +1,51 @@
 #!/usr/bin/env bash
-# Build the native library for this machine and put it where Unity loads it:
+# Build p'lisp's C library (the plisp-capi crate of https://github.com/playplisp/plisp, at the revision in
+# tools/PLISP_REV) for this machine, and put it where Unity loads it:
 #   Packages/com.playplisp.plisp/Runtime/Plugins/<platform>/
-# Needs Rust (https://rustup.rs). Close Unity first if it already loaded an older library: Unity never
-# unloads a native plugin while the editor runs.
-#
-# By default it builds native/ (plisp.h over calc-core, no nREPL). With PLISP_SRC set to a p'lisp checkout
-# that has the plisp-capi crate, it builds that C library instead (same plisp.h, plus plisp_nrepl.h for
-# live eval from CIDER or Calva) and installs it under the same name.
+# Needs Rust (https://rustup.rs) and git. Close Unity first if it already loaded an older library: Unity never
+# unloads a native plugin while the editor runs. Set PLISP_SRC to build from your own p'lisp checkout instead.
+# Release builds come from .github/workflows/release.yml; you only need this to work on the package itself.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-if [ -n "${PLISP_SRC:-}" ]; then
-  cd "$PLISP_SRC"; pkg=(-p plisp-capi); lib=plisp_capi
-else
-  cd "$root/native"; pkg=(); lib=plisp
+rev="$(tr -d '[:space:]' < "$root/tools/PLISP_REV")"
+src="${PLISP_SRC:-$root/.plisp-src}"
+if [ -z "${PLISP_SRC:-}" ]; then
+  if [ ! -d "$src/.git" ]; then
+    git init -q "$src"
+    git -C "$src" remote add origin https://github.com/playplisp/plisp
+  fi
+  if [ "$(git -C "$src" rev-parse -q --verify HEAD 2>/dev/null)" != "$rev" ]; then
+    git -C "$src" fetch -q --depth 1 origin "$rev"
+    git -C "$src" checkout -q --detach FETCH_HEAD
+  fi
 fi
+cd "$src"
+plugins="$root/Packages/com.playplisp.plisp/Runtime/Plugins"
 case "$(uname -s)" in
   Darwin)
     rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
-    cargo build --release "${pkg[@]}" --target aarch64-apple-darwin
-    cargo build --release "${pkg[@]}" --target x86_64-apple-darwin
-    out="$root/Packages/com.playplisp.plisp/Runtime/Plugins/macOS"
+    cargo build --release -p plisp-capi --target aarch64-apple-darwin
+    cargo build --release -p plisp-capi --target x86_64-apple-darwin
+    out="$plugins/macOS"
     mkdir -p "$out"
-    lipo -create -output "$out/libplisp.dylib" \
-      "target/aarch64-apple-darwin/release/lib$lib.dylib" "target/x86_64-apple-darwin/release/lib$lib.dylib"
-    install_name_tool -id @rpath/libplisp.dylib "$out/libplisp.dylib"
-    codesign --force --sign - "$out/libplisp.dylib"
+    lipo -create -output "$out/libplisp_capi.dylib" \
+      target/aarch64-apple-darwin/release/libplisp_capi.dylib target/x86_64-apple-darwin/release/libplisp_capi.dylib
+    install_name_tool -id @rpath/libplisp_capi.dylib "$out/libplisp_capi.dylib"
+    codesign --force --sign - "$out/libplisp_capi.dylib"
     ;;
   Linux)
-    cargo build --release "${pkg[@]}"
-    out="$root/Packages/com.playplisp.plisp/Runtime/Plugins/Linux/x86_64"
+    cargo build --release -p plisp-capi
+    out="$plugins/Linux/x86_64"
     mkdir -p "$out"
-    cp "target/release/lib$lib.so" "$out/libplisp.so"
+    cp target/release/libplisp_capi.so "$out/"
     ;;
   MINGW*|MSYS*|CYGWIN*)
-    cargo build --release "${pkg[@]}"
-    out="$root/Packages/com.playplisp.plisp/Runtime/Plugins/Windows/x86_64"
+    cargo build --release -p plisp-capi
+    out="$plugins/Windows/x86_64"
     mkdir -p "$out"
-    cp "target/release/$lib.dll" "$out/plisp.dll"
+    cp target/release/plisp_capi.dll "$out/"
     ;;
   *) echo "build-native: unknown system $(uname -s)"; exit 1 ;;
 esac
-echo "build-native: wrote $out ($lib)"
+python3 "$root/tools/plugin_metas.py" || true
+echo "build-native: wrote $out (p'lisp $rev)"

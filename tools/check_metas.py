@@ -4,7 +4,7 @@ package). Write missing ones with GUIDs made from the path, so they never change
 import hashlib, os, sys
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "Packages", "com.playplisp.plisp")
-SKIP_DIRS = {"Plugins"}  # native libraries get their metas from the release job
+SKIP_DIRS = {"Plugins", "Samples~"}  # Plugins: tools/plugin_metas.py; Samples~: Unity never imports it in place
 
 
 def guid(rel):

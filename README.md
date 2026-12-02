@@ -16,19 +16,28 @@ Write Unity game logic in [p'lisp](https://playplisp.com), a small Clojure, and 
 
 Save the file while the game plays and the next frame runs the new code. Each object keeps its state.
 
-**Status: early.** It runs in the Unity editor on desktop. Until the p'lisp runtime publishes its host-function
-API, host calls cross as EDN text (the default build); `cargo build --features host` uses the direct path. Live eval from Calva or CIDER arrives with the next
-native library. Mobile, consoles and the web come later.
+**Status: early.** It runs in the Unity editor and in desktop players on Windows, macOS and Linux, with
+Unity 2021.3 or newer. Mobile, consoles and the web come later.
 
-## Try the demo
+## Try it in five minutes
 
-1. Build the native library for your machine (needs [Rust](https://rustup.rs)): `tools/build-native.sh`
-2. Open the `Demo` folder in Unity Hub (Unity 2021.3 or newer).
-3. The demo scene opens. Press Play and move the ship with the arrow keys. Dodge the rocks.
-4. While it plays, open `Demo/Assets/Scripts/ship.plisp` in any editor. Change `speed` to `20`, or `spin` to
-   `-720`, and save. The ship changes at once.
-5. **Window > p'lisp > REPL** evaluates forms in the running game, for example
+1. In Unity Hub, make a new project (any template), or open one you have.
+2. **Window > Package Manager**, then **+ > Add package from git URL**, and paste:
+   `https://github.com/playplisp/plisp-unity.git#upm`
+3. In the Package Manager, select **p'lisp**, open **Samples**, and click **Import** next to **Dodge**.
+   The Dodge scene builds itself and opens.
+4. Press **Play**. Steer the ship with the arrow keys and dodge the rocks.
+5. While it plays, open `Assets/Samples/p'lisp/<version>/Dodge/Scripts/ship.plisp` in any editor. Change
+   `speed` to `20`, or `spin` to `-720`, and save. The ship changes at once and keeps its state.
+6. **Window > p'lisp > REPL** evaluates forms in the running game, for example
    `(plisp.unity/log "hello")`.
+
+### Live eval from your editor
+
+While the game plays in the editor, p'lisp listens for nREPL on 127.0.0.1 only and writes the port to
+`.nrepl-port` in the project folder. In VS Code with Calva, run **Connect to a running REPL server in your
+project** and pick **Generic**; in Emacs, `M-x cider-connect-clj`. Evaluate
+`(in-ns 'demo.ship) (def speed 20)` and the ship speeds up on the next frame.
 
 ## How scripts work
 
@@ -65,21 +74,21 @@ pauses until you save its file again, and the rest of the game runs on.
 
 Objects cross into p'lisp as `{:unity/id n}`. Vectors, quaternions and colours cross as vectors of numbers.
 
-## Install in your own project
+## Install a fixed version
 
-Package Manager > **Add package from git URL**:
-`https://github.com/playplisp/plisp-unity.git?path=Packages/com.playplisp.plisp` (with a native library
-built by `tools/build-native.sh` in `Runtime/Plugins/`). Release builds with the libraries included come
-next.
+The `#upm` URL follows the latest release. To pin one, use its tag:
+`https://github.com/playplisp/plisp-unity.git#upm/v0.1.0`. Releases carry p'lisp's C library prebuilt for
+Windows (x86_64), macOS (Apple Silicon and Intel) and Linux (x86_64).
 
-## Layout
+## Working on the package
 
 | Path | What |
 |---|---|
-| `Packages/com.playplisp.plisp` | The Unity package: Runtime (P/Invoke, `PlispBehaviour`, the runtime), Editor (importer, hot reload, REPL window) |
-| `native/` | The native library `plisp`: p'lisp's C API (`plisp.h`) over the p'lisp runtime |
-| `Demo/` | A small Unity project with the dodge demo |
-| `tests/` | C# tests that run the package under plain .NET against stubs, with no Unity licence |
+| `Packages/com.playplisp.plisp` | The Unity package: Runtime (P/Invoke, `PlispBehaviour`, the runtime), Editor (importer, hot reload, REPL window), Play Mode tests, and the Dodge sample in `Samples~` |
+| `tools/build-native.sh` | Builds p'lisp's C library (`plisp-capi` from [playplisp/plisp](https://github.com/playplisp/plisp), at the revision in `tools/PLISP_REV`) for your machine into `Runtime/Plugins/`. Needs Rust and git |
+| `Demo/` | A Unity project that uses the package from this folder. Import the Dodge sample to try it; its Play Mode tests run from **Window > General > Test Runner** |
+| `tests/` | C# tests that run the package under plain .NET against UnityEngine stubs, with no Unity licence |
+| `.github/workflows/release.yml` | A tag `vX.Y.Z` builds the libraries for all three systems and publishes the `upm` branch |
 
 ## Licence
 
