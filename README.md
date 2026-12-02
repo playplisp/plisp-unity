@@ -77,7 +77,7 @@ Objects cross into p'lisp as `{:unity/id n}`. Vectors, quaternions and colours c
 ## Install a fixed version
 
 The `#upm` URL follows the latest release. To pin one, use its tag:
-`https://github.com/playplisp/plisp-unity.git#upm/v0.1.0`. Releases carry p'lisp's C library prebuilt for
+`https://github.com/playplisp/plisp-unity.git#upm/v0.1.1`. Releases carry p'lisp's C library prebuilt for
 Windows (x86_64), macOS (Apple Silicon and Intel) and Linux (x86_64).
 
 ## Working on the package
