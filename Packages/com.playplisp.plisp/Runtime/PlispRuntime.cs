@@ -110,7 +110,12 @@ namespace PLisp
 
         internal static void Add(PlispBehaviour b)
         {
-            if (b.Script == null) { Debug.LogWarning("p'lisp: " + b.name + " has a PlispBehaviour with no script", b); return; }
+            if (Running && ids.ContainsKey(b)) return;
+            if (b.Script == null)
+            {
+                if (Application.isPlaying) Debug.LogWarning("p'lisp: " + b.name + " has a PlispBehaviour with no script", b);
+                return;
+            }
             if (string.IsNullOrEmpty(b.Script.Namespace)) { Debug.LogError("p'lisp: " + b.Script.name + ".plisp has no (ns ...) form", b); return; }
             var p = Ensure();
             // An object made during a crossing (u/instantiate in on-update) whose script is new waits until the
@@ -123,6 +128,13 @@ namespace PLisp
             }
             try { Load(b.Script); }
             catch (PlispException e) { Debug.LogError("p'lisp: " + b.Script.name + ".plisp: " + e.Message, b); return; }
+            // In edit mode only scripts with (def execute-always true) run, as [ExecuteAlways] C# scripts do.
+            if (!Application.isPlaying)
+            {
+                bool always = false;
+                Cross(() => { always = inst.ToBool(inst.Call(inst.Resolve("plisp.unity.rt/edit?"), inst.String(b.Script.Namespace))); });
+                if (!always) return;
+            }
             long id = p.Objects.IdOf(b);
             ids[b] = id;
             Cross(() => Report(p.Call(add, p.Int(id), p.String(b.Script.Namespace), p.ObjectRef(b), p.Map()), b));
@@ -164,11 +176,19 @@ namespace PLisp
             });
         }
 
-        /// <summary>The script's numbers, booleans and small number vectors (its public defs), for the
-        /// Inspector. Values are long, double, bool or double[].</summary>
-        public static List<KeyValuePair<string, object>> Tunables(PlispBehaviour b)
+        /// <summary>One of a script's values for the Inspector: Value is long, double, bool or double[]. Min and
+        /// Max come from an :export schema on the def, such as (def ^{:export [:double {:min 0 :max 30}]} speed 7).</summary>
+        public class Tunable
         {
-            var r = new List<KeyValuePair<string, object>>();
+            public string Name;
+            public object Value;
+            public double? Min, Max;
+        }
+
+        /// <summary>The script's numbers, booleans and small number vectors (its public defs).</summary>
+        public static List<Tunable> Tunables(PlispBehaviour b)
+        {
+            var r = new List<Tunable>();
             if (!Running || b == null || b.Script == null || !ids.ContainsKey(b)) return r;
             Cross(() =>
             {
@@ -176,13 +196,21 @@ namespace PLisp
                 int n = inst.Count(v);
                 for (int i = 0; i < n; i++)
                 {
-                    var pair = inst.Nth(v, i);
-                    var x = inst.Nth(pair, 1);
+                    var row = inst.Nth(v, i);
+                    var x = inst.Nth(row, 1);
                     var k = inst.KindOf(x);
                     object val = k == Kind.Bool ? inst.ToBool(x)
                         : k == Kind.Vector ? inst.ToDoubles(x)
                         : k == Kind.Int ? inst.ToInt(x) : (object)inst.ToDouble(x);
-                    r.Add(new KeyValuePair<string, object>(inst.ToStr(inst.Nth(pair, 0)), val));
+                    var lo = inst.Nth(row, 2);
+                    var hi = inst.Nth(row, 3);
+                    r.Add(new Tunable
+                    {
+                        Name = inst.ToStr(inst.Nth(row, 0)),
+                        Value = val,
+                        Min = inst.KindOf(lo) == Kind.Nil ? (double?)null : inst.ToDouble(lo),
+                        Max = inst.KindOf(hi) == Kind.Nil ? (double?)null : inst.ToDouble(hi),
+                    });
                 }
             });
             return r;
@@ -236,6 +264,13 @@ namespace PLisp
 
         static void Step(string phase, float dt)
         {
+            // In edit mode the editor drives on-update itself (EditorTick), at its own pace.
+            if (!Application.isPlaying) return;
+            StepNow(phase, dt);
+        }
+
+        static void StepNow(string phase, float dt)
+        {
             if (!Running || ids.Count == 0) return;
             Cross(() =>
             {
@@ -243,6 +278,25 @@ namespace PLisp
                 int n = inst.Count(errs);
                 for (int i = 0; i < n; i++) Debug.LogError("p'lisp: " + inst.ToStr(inst.Nth(errs, i)));
             });
+        }
+
+        /// <summary>Edit mode: the editor calls this from EditorApplication.update. Serves nREPL and runs
+        /// on-update for the execute-always scripts. Returns true when any script ran, so the editor repaints.</summary>
+        public static bool EditorTick(float dt)
+        {
+            if (Application.isPlaying || !Running) return false;
+            PollNrepl();
+            if (ids.Count == 0) return false;
+            StepNow("on-update", dt);
+            return true;
+        }
+
+        /// <summary>Open the instance in the editor without playing, for live eval and execute-always scripts.</summary>
+        public static void StartInEditor()
+        {
+            if (Application.isPlaying) return;
+            try { Ensure(); }
+            catch (Exception e) { Debug.LogWarning("p'lisp: could not start in the editor: " + e.Message); }
         }
 
         static void OnUpdate()

@@ -35,9 +35,13 @@ namespace PLisp.Editor
             AssemblyReloadEvents.beforeAssemblyReload += PlispRuntime.Shutdown;
             EditorApplication.playModeStateChanged += s =>
             {
-                if (s == PlayModeStateChange.ExitingPlayMode) PlispRuntime.Shutdown();
+                // Play and edit mode each get a fresh instance. Objects add themselves again as they wake.
+                if (s == PlayModeStateChange.ExitingPlayMode || s == PlayModeStateChange.ExitingEditMode) PlispRuntime.Shutdown();
+                if (s == PlayModeStateChange.EnteredEditMode) EditorApplication.delayCall += Wake;
             };
             EditorApplication.update += Drain;
+            EditorApplication.update += Tick;
+            EditorApplication.delayCall += Wake;
             try
             {
                 watcher = new FileSystemWatcher(Application.dataPath, "*.plisp")
@@ -53,6 +57,31 @@ namespace PLisp.Editor
             catch (System.Exception e)
             {
                 Debug.LogWarning("p'lisp: no file watcher (" + e.Message + "); scripts reload when Unity has focus");
+            }
+        }
+
+        static double last;
+
+        /// <summary>Edit mode: start the instance (live eval from Calva, CIDER or the REPL window) and add the
+        /// objects already in the open scenes; those with (def execute-always true) start running.</summary>
+        static void Wake()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            PlispRuntime.StartInEditor();
+            foreach (var b in Resources.FindObjectsOfTypeAll<PLisp.PlispBehaviour>())
+                if (b != null && b.isActiveAndEnabled && !EditorUtility.IsPersistent(b)) PlispRuntime.Add(b);
+        }
+
+        static void Tick()
+        {
+            var now = EditorApplication.timeSinceStartup;
+            var dt = (float)System.Math.Min(0.1, now - last);
+            last = now;
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            if (PlispRuntime.EditorTick(dt))
+            {
+                EditorApplication.QueuePlayerLoopUpdate();
+                SceneView.RepaintAll();
             }
         }
 
@@ -72,7 +101,7 @@ namespace PLisp.Editor
         {
             static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
             {
-                if (!EditorApplication.isPlaying) return;
+                if (!PlispRuntime.Running) return;
                 foreach (var path in imported)
                 {
                     if (!path.EndsWith(".plisp")) continue;
@@ -129,51 +158,67 @@ namespace PLisp.Editor
             DrawDefaultInspector();
             var b = (PlispBehaviour)target;
             if (b.Script != null) EditorGUILayout.LabelField("Namespace", b.Script.Namespace);
-            if (!EditorApplication.isPlaying)
+            var values = PlispRuntime.Tunables(b);
+            if (values.Count == 0)
             {
-                if (b.Script != null)
-                    EditorGUILayout.HelpBox("Press Play to see and change this script's values here.", MessageType.None);
+                if (b.Script != null && !EditorApplication.isPlaying)
+                    EditorGUILayout.HelpBox("Press Play to see and change this script's values here. Add (def execute-always true) to the script to run it in edit mode too.", MessageType.None);
                 return;
             }
-            var values = PlispRuntime.Tunables(b);
-            if (values.Count > 0)
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField(EditorApplication.isPlaying ? "Script values (live)" : "Script values (live, edit mode)", EditorStyles.boldLabel);
+            foreach (var t in values)
+            {
+                object changed = null;
+                EditorGUI.BeginChangeCheck();
+                switch (t.Value)
+                {
+                    case bool on:
+                    {
+                        var nb = EditorGUILayout.Toggle(t.Name, on);
+                        if (EditorGUI.EndChangeCheck()) changed = nb;
+                        break;
+                    }
+                    case long l:
+                    {
+                        var nl = t.Min.HasValue && t.Max.HasValue
+                            ? EditorGUILayout.IntSlider(t.Name, (int)l, (int)t.Min.Value, (int)t.Max.Value)
+                            : EditorGUILayout.LongField(t.Name, l);
+                        if (EditorGUI.EndChangeCheck()) changed = (long)nl;
+                        break;
+                    }
+                    case double d:
+                    {
+                        var nd = t.Min.HasValue && t.Max.HasValue
+                            ? EditorGUILayout.Slider(t.Name, (float)d, (float)t.Min.Value, (float)t.Max.Value)
+                            : EditorGUILayout.DoubleField(t.Name, d);
+                        if (EditorGUI.EndChangeCheck()) changed = (double)nd;
+                        break;
+                    }
+                    case double[] v:
+                    {
+                        var nv = VectorField(t.Name, v);
+                        if (EditorGUI.EndChangeCheck()) changed = nv;
+                        break;
+                    }
+                    default:
+                        EditorGUI.EndChangeCheck();
+                        break;
+                }
+                if (changed != null)
+                {
+                    PlispRuntime.Tune(b, t.Name, changed);
+                    SceneView.RepaintAll();
+                }
+            }
+            EditorGUILayout.HelpBox("These changes are not saved. To keep one, change the (def ...) in the script and save it. "
+                + "Add ^{:export [:double {:min 0 :max 30}]} to a def to get a slider.", MessageType.None);
+            if (EditorApplication.isPlaying)
             {
                 EditorGUILayout.Space();
-                EditorGUILayout.LabelField("Script values (live)", EditorStyles.boldLabel);
-                foreach (var kv in values)
-                {
-                    var label = kv.Key;
-                    object changed = null;
-                    EditorGUI.BeginChangeCheck();
-                    switch (kv.Value)
-                    {
-                        case bool on:
-                            var nb = EditorGUILayout.Toggle(label, on);
-                            if (EditorGUI.EndChangeCheck()) changed = nb;
-                            break;
-                        case long l:
-                            var nl = EditorGUILayout.LongField(label, l);
-                            if (EditorGUI.EndChangeCheck()) changed = nl;
-                            break;
-                        case double d:
-                            var nd = EditorGUILayout.DoubleField(label, d);
-                            if (EditorGUI.EndChangeCheck()) changed = nd;
-                            break;
-                        case double[] v:
-                            var nv = VectorField(label, v);
-                            if (EditorGUI.EndChangeCheck()) changed = nv;
-                            break;
-                        default:
-                            EditorGUI.EndChangeCheck();
-                            break;
-                    }
-                    if (changed != null) PlispRuntime.Tune(b, label, changed);
-                }
-                EditorGUILayout.HelpBox("Changes last until you stop playing. To keep one, change the (def ...) in the script and save.", MessageType.None);
+                EditorGUILayout.LabelField("State", EditorStyles.boldLabel);
+                EditorGUILayout.SelectableLabel(b.State, EditorStyles.wordWrappedLabel, GUILayout.MinHeight(40));
             }
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField("State", EditorStyles.boldLabel);
-            EditorGUILayout.SelectableLabel(b.State, EditorStyles.wordWrappedLabel, GUILayout.MinHeight(40));
             Repaint();
         }
 

@@ -7,6 +7,9 @@ namespace PLisp
     /// on-fixed-update, on-late-update, on-enable, on-disable, on-destroy, the physics messages) are called with
     /// self, the object's state map and any arguments, and return the next state.</summary>
     [AddComponentMenu("p'lisp/p'lisp Behaviour")]
+    /// <summary>Runs a .plisp script on this GameObject. In edit mode only a script with
+    /// (def execute-always true) runs, as a C# script with [ExecuteAlways] does.</summary>
+    [ExecuteAlways]
     public class PlispBehaviour : MonoBehaviour
     {
         [SerializeField] PlispScript script;
@@ -26,7 +29,12 @@ namespace PLisp
 
         void Awake() => PlispRuntime.Add(this);
         void Start() => PlispRuntime.Message(this, "start");
-        void OnEnable() => PlispRuntime.Message(this, "on-enable");
+        void OnEnable()
+        {
+            // After a script recompile in edit mode Unity calls OnEnable again but not Awake.
+            PlispRuntime.Add(this);
+            PlispRuntime.Message(this, "on-enable");
+        }
         void OnDisable() => PlispRuntime.Message(this, "on-disable");
         void OnDestroy() => PlispRuntime.Remove(this);
     }

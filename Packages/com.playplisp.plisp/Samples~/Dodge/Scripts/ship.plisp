@@ -1,13 +1,17 @@
 ;; The ship. Arrow keys or WASD move it.
 ;; Press Play, then edit this file and save: the running game changes at once, and the ship keeps its state.
-;; Try a new speed, a new colour, a bigger ship, or a faster spin. While it plays, the Inspector of the Ship
-;; object also shows these values under "Script values (live)": drag one and the ship changes that frame.
+;; Try a new speed, a new colour, a bigger ship, or a faster spin. Select Ship: its Inspector shows these
+;; values under "Script values". Drag one and the ship changes that frame. An :export range makes a slider.
+;; execute-always runs this script in edit mode too (as [ExecuteAlways] does in C#): the ship spins in the
+;; Scene view without Play, and the sliders and live eval work there as well.
 (ns demo.ship
   (:require [plisp.unity :as u]))
 
-(def speed 7)
-(def spin -90)
-(def size 0.6)
+(def execute-always true)
+
+(def ^{:export [:double {:min 0 :max 30}]} speed 7)
+(def ^{:export [:double {:min -1440 :max 1440}]} spin -90)
+(def ^{:export [:double {:min 0.1 :max 3}]} size 0.6)
 (def colour [1 1 1 1])
 (def hit-colour [1 0.3 0.3 1])
 

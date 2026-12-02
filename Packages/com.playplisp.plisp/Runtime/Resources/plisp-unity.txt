@@ -110,16 +110,36 @@
   (or (number? x) (boolean? x)
       (and (vector? x) (<= 2 (count x) 4) (every? number? x))))
 
+(defn- export-range
+  "[min max] from a def's :export schema, such as [:double {:min 0 :max 30}] (docs/design/data-schemas.md in
+  the p'lisp repo), or nil."
+  [v]
+  (let [s (:export (meta v))
+        props (when (and (vector? s) (map? (second s))) (second s))]
+    (when (and (number? (:min props)) (number? (:max props)))
+      [(:min props) (:max props)])))
+
 (defn tunables
-  "The namespace's public defs that the Inspector can show and change while the game plays: numbers,
-  booleans and vectors of 2 to 4 numbers. Returns [[name value] ...], sorted by name."
+  "The namespace's public defs that the Inspector can show and change: numbers, booleans and vectors of 2 to 4
+  numbers. Returns [[name value min-or-nil max-or-nil] ...], sorted by name; min and max come from an
+  :export schema on the def and make the Inspector show a slider."
   [ns]
   (if-let [n (find-ns (symbol ns))]
     (->> (ns-publics n)
-         (keep (fn [[k v]] (let [x @v] (when (and (not (fn? x)) (tunable? x)) [(str k) x]))))
+         (keep (fn [[k v]]
+                 (let [x @v]
+                   (when (and (not (fn? x)) (tunable? x) (not= (str k) "execute-always"))
+                     (let [[lo hi] (export-range v)] [(str k) x lo hi])))))
          (sort-by first)
          vec)
     []))
+
+(defn edit?
+  "True when the namespace asks to run in edit mode: (def execute-always true)."
+  [ns]
+  (if-let [n (find-ns (symbol ns))]
+    (if-let [v (get (ns-publics n) 'execute-always)] (true? @v) false)
+    false))
 
 (defn tune!
   "Set ns/name to v in the running game. Code that reads the def sees the new value on its next frame."

@@ -89,7 +89,20 @@ namespace PLisp
                 var c = (Color)q.FromVal(Arg(a, 1, "set-color!"), typeof(Color));
                 var sr = go.GetComponent<SpriteRenderer>();
                 if (sr != null) sr.color = c;
-                else { var r = go.GetComponent<Renderer>(); if (r != null) r.material.color = c; }
+                else
+                {
+                    var r = go.GetComponent<Renderer>();
+                    if (r != null && Application.isPlaying) r.material.color = c;
+                    else if (r != null)
+                    {
+                        // In edit mode, r.material would copy the material into the scene each call.
+                        var block = new MaterialPropertyBlock();
+                        r.GetPropertyBlock(block);
+                        block.SetColor("_Color", c);
+                        block.SetColor("_BaseColor", c);
+                        r.SetPropertyBlock(block);
+                    }
+                }
                 return 0;
             });
             R("screen-bounds", (q, a) =>

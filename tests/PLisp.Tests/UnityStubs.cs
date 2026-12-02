@@ -149,7 +149,19 @@ namespace UnityEngine
     public struct Rect { public float x, y, width, height; }
 
     public class Material { public Color color; }
-    public class Renderer : Component { public Material material = new Material(); }
+    public class Renderer : Component
+    {
+        public Material material = new Material();
+        public MaterialPropertyBlock block;
+        public void GetPropertyBlock(MaterialPropertyBlock b) { }
+        public void SetPropertyBlock(MaterialPropertyBlock b) => block = b;
+    }
+    public class MaterialPropertyBlock
+    {
+        public readonly Dictionary<string, Color> colors = new Dictionary<string, Color>();
+        public void SetColor(string name, Color c) => colors[name] = c;
+    }
+    public sealed class ExecuteAlways : Attribute { }
     public class SpriteRenderer : Renderer { public Color color; }
     public class Camera : Component
     {
@@ -186,6 +198,7 @@ namespace UnityEngine
     public static class Application
     {
         public static bool isEditor = false;
+        public static bool isPlaying = true;
         public static string dataPath = "/tmp/plisp-tests/Assets";
         public static event Action quitting;
         public static void Quit() => quitting?.Invoke();

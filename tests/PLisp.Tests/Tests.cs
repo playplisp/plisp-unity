@@ -198,12 +198,44 @@ namespace PLisp.Tests
         {
             var b = Spawn("Ship", Mover);
             var vals = PlispRuntime.Tunables(b);
-            Assert.Contains(vals, kv => kv.Key == "speed" && kv.Value is long l && l == 2);
+            Assert.Contains(vals, t => t.Name == "speed" && t.Value is long l && l == 2 && t.Min == null);
             PlispRuntime.Tune(b, "speed", 10.0);
             Input.Axes["Horizontal"] = 1;
             PlayerLoop.RunFrame();
             Assert.Equal(10f, b.transform.position.x);
-            Assert.Contains(PlispRuntime.Tunables(b), kv => kv.Key == "speed" && kv.Value is double d && d == 10.0);
+            Assert.Contains(PlispRuntime.Tunables(b), t => t.Name == "speed" && t.Value is double d && d == 10.0);
+        }
+
+        [Fact]
+        public void AnExportRangeOnADefBecomesASlider()
+        {
+            var b = Spawn("Slider", "(ns demo.slider) (def ^{:export [:double {:min 0 :max 30}]} speed 7) (def spin -90) (defn on-update [self state dt] state)");
+            var vals = PlispRuntime.Tunables(b);
+            Assert.Contains(vals, t => t.Name == "speed" && t.Min == 0 && t.Max == 30);
+            Assert.Contains(vals, t => t.Name == "spin" && t.Min == null && t.Max == null);
+        }
+
+        [Fact]
+        public void InEditModeOnlyExecuteAlwaysScriptsRunAndTheEditorDrivesThem()
+        {
+            Application.isPlaying = false;
+            try
+            {
+                var still = Spawn("EditStill", "(ns demo.still (:require [plisp.unity :as u])) (defn on-update [self state dt] (u/translate! self [1 0 0]) state)");
+                var always = Spawn("EditAlways", "(ns demo.always (:require [plisp.unity :as u])) (def execute-always true) (def ^{:export [:double {:min 0 :max 5}]} step 1) (defn on-update [self state dt] (u/translate! self [step 0 0]) state)");
+                PlayerLoop.RunFrame(); // the player loop does nothing in edit mode
+                Assert.Equal(0f, always.transform.position.x);
+                Assert.True(PlispRuntime.EditorTick(0.016f));
+                Assert.Equal(1f, always.transform.position.x);
+                Assert.Equal(0f, still.transform.position.x);
+                Assert.Empty(PlispRuntime.Tunables(still));
+                Assert.DoesNotContain(PlispRuntime.Tunables(always), t => t.Name == "execute-always");
+                PlispRuntime.Tune(always, "step", 3.0);
+                PlispRuntime.EditorTick(0.016f);
+                Assert.Equal(4f, always.transform.position.x);
+                Assert.Equal("3.0", PlispRuntime.Eval("demo.always/step"));
+            }
+            finally { Application.isPlaying = true; }
         }
 
         [Fact]
