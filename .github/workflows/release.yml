@@ -79,9 +79,11 @@ jobs:
           else
             git checkout --orphan upm
           fi
-          git rm -rq . || true
+          git rm -rqf --ignore-unmatch .
           git clean -fdxq
+          test -z "$(ls -A | grep -v '^\.git$')"
           cp -r "$pkg/." .
+          test -f package.json && test ! -e Packages
           git add -A
           git commit -qm "com.playplisp.plisp $version" || echo "no changes"
           git push origin upm
