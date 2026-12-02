@@ -105,7 +105,7 @@ namespace PLisp
             R("send", (q, a) =>
             {
                 var b = Go(q, Arg(a, 0, "send"), "send").GetComponent<PlispBehaviour>();
-                if (b != null) PlispRuntime.Message(b, q.ToName(Arg(a, 1, "send")), a.Skip(2).ToArray());
+                if (b != null) PlispRuntime.Message(b, q.ToName(Arg(a, 1, "send")), a.Skip(2).Cast<object>().ToArray());
                 return 0;
             });
             R("emit", (q, a) =>

@@ -184,6 +184,16 @@ namespace PLisp.Tests
         }
 
         [Fact]
+        public void SendCallsAnotherScriptWithOnlyTheArgumentsGiven()
+        {
+            var ship = Spawn("Ship", "(ns demo.target) (defn on-hit [self state] (update state :hits (fnil inc 0))) (defn on-update [self state dt] state)");
+            Spawn("Rock", "(ns demo.sender (:require [plisp.unity :as u])) (defn on-update [self state dt] (u/send (u/find \"Ship\") :on-hit) state)");
+            PlayerLoop.RunFrame();
+            Assert.True(!UnityEngine.Debug.Logs.Any(l => l.StartsWith("error")), string.Join("\n", UnityEngine.Debug.Logs));
+            Assert.Equal("{:hits 1}", ship.State);
+        }
+
+        [Fact]
         public void ShutdownRemovesThePlayerLoopSteps()
         {
             Spawn("Ship", Mover);
