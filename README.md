@@ -118,3 +118,7 @@ Windows (x86_64), macOS (Apple Silicon and Intel) and Linux (x86_64).
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+## Support p'lisp
+
+If p'lisp is useful to you, you can support it on Ko-fi: https://ko-fi.com/playplisp
