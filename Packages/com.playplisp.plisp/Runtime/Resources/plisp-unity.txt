@@ -121,32 +121,39 @@
 ;; (:speed state), and the Inspector shows and edits that. A value saved on the component overrides the
 ;; default; an object without an override follows the def, also when it changes (nREPL, hot reload).
 
-(def export-vars (atom {}))   ; ns -> [[name var] ...] of its :export defs
+(def export-vars (atom {}))   ; ns -> [[name schema] ...] of its :export defs, as of its last load
 (def seen-defaults (atom {})) ; ns -> {:speed 7 ...} as of the last frame
 
 (defn- export-range
-  "[min max] from a def's :export schema, such as [:double {:min 0 :max 30}] (docs/design/data-schemas.md in
-  the p'lisp repo), or nil."
-  [v]
-  (let [s (:export (meta v))
-        props (when (and (vector? s) (map? (second s))) (second s))]
+  "[min max] from an :export schema, such as [:double {:min 0 :max 30}] (docs/design/data-schemas.md in the
+  p'lisp repo), or nil."
+  [s]
+  (let [props (when (and (vector? s) (map? (second s))) (second s))]
     (when (and (number? (:min props)) (number? (:max props)))
       [(:min props) (:max props)])))
 
-(defn- exports-of [ns]
+(defn- exports-of
+  "The fields of a namespace and their schemas, read when its file loads. A def evaluated again at the REPL
+  without its ^{:export ...} stays a field with the same schema; saving the file reads them afresh."
+  [ns]
   (or (get @export-vars ns)
       (let [xs (if-let [n (find-ns (symbol ns))]
                  (->> (ns-publics n)
                       (filter (fn [[_ v]] (some? (:export (meta v)))))
-                      (map (fn [[k v]] [(str k) v]))
+                      (map (fn [[k v]] [(str k) (:export (meta v))]))
                       (sort-by first)
                       vec)
                  [])]
         (swap! export-vars assoc ns xs)
         xs)))
 
-(defn field-defaults [ns]
-  (into {} (map (fn [[k v]] [(keyword k) @v])) (exports-of ns)))
+(defn- current [ns k]
+  (when-let [v (resolve (symbol ns k))] @v))
+
+(defn field-defaults
+  "The defs' values now, looked up by name: a def evaluated again at the REPL may be a new var."
+  [ns]
+  (into {} (map (fn [[k _]] [(keyword k) (current ns k)])) (exports-of ns)))
 
 (defn- follow-defaults!
   "Objects without an override take a def's new default (an nREPL def or a reload changed it), unless their
@@ -177,12 +184,12 @@
   (let [o (get @objects id)
         st (when o (state id o))
         over (if o (:overrides o) (set (keys overrides)))]
-    (vec (for [[k v] (exports-of ns)
+    (vec (for [[k schema] (exports-of ns)
                :let [kw (keyword k)
                      x (cond o (get st kw)
                              (contains? overrides k) (get overrides k)
-                             :else @v)
-                     [lo hi] (export-range v)]]
+                             :else (current ns k))
+                     [lo hi] (export-range schema)]]
            [k x lo hi (contains? over k)]))))
 
 (defn set-field!
