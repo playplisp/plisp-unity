@@ -139,7 +139,7 @@ namespace PLisp
             }
             long id = p.Objects.IdOf(b);
             ids[b] = id;
-            Cross(() => Report(p.Call(add, p.Int(id), p.String(b.Script.Namespace), p.ObjectRef(b), p.Map()), b));
+            Cross(() => Report(p.Call(add, p.Int(id), p.String(b.Script.Namespace), p.ObjectRef(b), p.Map(), OverridesMap(b)), b));
             if (Defines(b, "on-trigger-enter-2d", "on-trigger-exit-2d", "on-collision-enter-2d", "on-collision-exit-2d"))
                 if (b.GetComponent<PlispEvents2D>() == null) b.gameObject.AddComponent<PlispEvents2D>();
             if (Defines(b, "on-trigger-enter", "on-trigger-exit", "on-collision-enter", "on-collision-exit"))
@@ -178,52 +178,127 @@ namespace PLisp
             });
         }
 
-        /// <summary>One of a script's values for the Inspector: Value is long, double, bool or double[]. Min and
-        /// Max come from an :export schema on the def, such as (def ^{:export [:double {:min 0 :max 30}]} speed 7).</summary>
-        public class Tunable
+        /// <summary>One field of an object for the Inspector: an :export def of its script. Value is long,
+        /// double, bool, string, double[] or null. Min and Max come from the schema, such as [:double {:min 0
+        /// :max 30}]. Overridden is true when this object has its own value instead of the def's default.</summary>
+        public class FieldRow
         {
             public string Name;
             public object Value;
             public double? Min, Max;
+            public bool Overridden;
         }
 
-        /// <summary>The script's numbers, booleans and small number vectors (its public defs).</summary>
-        public static List<Tunable> Tunables(PlispBehaviour b)
+        /// <summary>Raised when code saved a field value on a component (u/set-field! in edit mode), so the
+        /// editor can mark the scene changed.</summary>
+        public static event Action<PlispBehaviour> SavedFieldsChanged;
+
+        static uint OverridesMap(PlispBehaviour b)
         {
-            var r = new List<Tunable>();
-            if (!Running || b == null || b.Script == null || !ids.ContainsKey(b)) return r;
+            var kvs = new List<uint>();
+            foreach (var f in b.SavedFields)
+            {
+                if (string.IsNullOrEmpty(f.name) || f.value == null) continue;
+                try { var v = inst.ReadEdn(f.value); kvs.Add(inst.String(f.name)); kvs.Add(v); }
+                catch (PlispException e) { Debug.LogWarning("p'lisp: " + b.name + ": saved field " + f.name + " is not readable (" + e.Message + ")", b); }
+            }
+            return inst.Map(kvs.ToArray());
+        }
+
+        static object Plain(uint x)
+        {
+            switch (inst.KindOf(x))
+            {
+                case Kind.Nil: return null;
+                case Kind.Bool: return inst.ToBool(x);
+                case Kind.Int: return inst.ToInt(x);
+                case Kind.String: return inst.ToStr(x);
+                case Kind.Vector: try { return inst.ToDoubles(x); } catch (PlispException) { return inst.Print(x); }
+                case Kind.Keyword: return ":" + inst.ToName(x);
+            }
+            try { return inst.ToDouble(x); } catch (PlispException) { return inst.Print(x); }
+        }
+
+        /// <summary>The object's fields (its script's :export defs), with this object's values.</summary>
+        public static List<FieldRow> Fields(PlispBehaviour b)
+        {
+            var r = new List<FieldRow>();
+            if (b == null || b.Script == null || string.IsNullOrEmpty(b.Script.Namespace)) return r;
+            try { Ensure(); Load(b.Script); }
+            catch (Exception) { return r; }
+            long id = ids.TryGetValue(b, out var known) ? known : -1;
             Cross(() =>
             {
-                var v = inst.Call(inst.Resolve("plisp.unity.rt/tunables"), inst.String(b.Script.Namespace));
+                var v = inst.Call(inst.Resolve("plisp.unity.rt/fields"), inst.String(b.Script.Namespace), inst.Int(id), OverridesMap(b));
                 int n = inst.Count(v);
                 for (int i = 0; i < n; i++)
                 {
                     var row = inst.Nth(v, i);
-                    var x = inst.Nth(row, 1);
-                    var k = inst.KindOf(x);
-                    object val = k == Kind.Bool ? inst.ToBool(x)
-                        : k == Kind.Vector ? inst.ToDoubles(x)
-                        : k == Kind.Int ? inst.ToInt(x) : (object)inst.ToDouble(x);
                     var lo = inst.Nth(row, 2);
                     var hi = inst.Nth(row, 3);
-                    r.Add(new Tunable
+                    r.Add(new FieldRow
                     {
                         Name = inst.ToStr(inst.Nth(row, 0)),
-                        Value = val,
+                        Value = Plain(inst.Nth(row, 1)),
                         Min = inst.KindOf(lo) == Kind.Nil ? (double?)null : inst.ToDouble(lo),
                         Max = inst.KindOf(hi) == Kind.Nil ? (double?)null : inst.ToDouble(hi),
+                        Overridden = inst.ToBool(inst.Nth(row, 4)),
                     });
                 }
             });
             return r;
         }
 
-        /// <summary>Change one of the script's defs in the running game (the Inspector uses it).</summary>
-        public static void Tune(PlispBehaviour b, string name, object value)
+        /// <summary>Give one object its own value for a field: live in the running game, and saved on the
+        /// component (in Play, Unity puts the saved value back when Play stops, as for any field).</summary>
+        public static void SetField(PlispBehaviour b, string name, object value)
         {
-            if (!Running || b == null || b.Script == null) return;
-            Cross(() => Report(inst.Call(inst.Resolve("plisp.unity.rt/tune!"), inst.String(b.Script.Namespace),
-                inst.String(name), inst.ToVal(value)), b));
+            if (b == null) return;
+            if (!Running) Ensure();
+            string edn = null;
+            Cross(() =>
+            {
+                var v = inst.ToVal(value);
+                edn = inst.Print(v);
+                if (ids.TryGetValue(b, out var id))
+                    Report(inst.Call(inst.Resolve("plisp.unity.rt/set-field!"), inst.Int(id), inst.String(name), v, inst.Bool(true)), b);
+            });
+            if (edn != null) b.SaveField(name, edn);
+        }
+
+        /// <summary>Drop the object's own value: it follows the script's default again.</summary>
+        public static void RevertField(PlispBehaviour b, string name)
+        {
+            if (b == null) return;
+            b.SaveField(name, null);
+            if (Running && ids.TryGetValue(b, out var id))
+                Cross(() => Report(inst.Call(inst.Resolve("plisp.unity.rt/set-field!"), inst.Int(id), inst.String(name), 0, inst.Bool(false)), b));
+        }
+
+        /// <summary>After Undo or a prefab revert changed the saved values: give the running object its saved
+        /// values again (and the defaults for the rest).</summary>
+        public static void ResyncFields(PlispBehaviour b)
+        {
+            if (!Running || b == null || !ids.TryGetValue(b, out var id)) return;
+            var saved = new HashSet<string>();
+            foreach (var f in b.SavedFields) saved.Add(f.name);
+            foreach (var row in Fields(b))
+            {
+                if (saved.Contains(row.Name))
+                    Cross(() => Report(inst.Call(inst.Resolve("plisp.unity.rt/set-field!"), inst.Int(id), inst.String(row.Name),
+                        inst.ReadEdn(b.SavedField(row.Name)), inst.Bool(true)), b));
+                else if (row.Overridden)
+                    Cross(() => Report(inst.Call(inst.Resolve("plisp.unity.rt/set-field!"), inst.Int(id), inst.String(row.Name), 0, inst.Bool(false)), b));
+            }
+        }
+
+        /// <summary>u/set-field! from a script or the REPL: like the Inspector.</summary>
+        internal static void SetFieldFromCode(PlispBehaviour b, string name, uint value)
+        {
+            if (!ids.TryGetValue(b, out var id)) return;
+            Report(inst.Call(inst.Resolve("plisp.unity.rt/set-field!"), inst.Int(id), inst.String(name), value, inst.Bool(true)), b);
+            b.SaveField(name, inst.Print(value));
+            SavedFieldsChanged?.Invoke(b);
         }
 
         public static string StateOf(PlispBehaviour b)

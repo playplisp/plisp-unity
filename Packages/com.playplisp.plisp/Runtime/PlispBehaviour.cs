@@ -1,18 +1,45 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PLisp
 {
     /// <summary>Runs a p'lisp namespace on its GameObject. The namespace's functions (awake, start, on-update,
     /// on-fixed-update, on-late-update, on-enable, on-disable, on-destroy, the physics messages) are called with
-    /// self, the object's state map and any arguments, and return the next state.</summary>
+    /// self, the object's state map and any arguments, and return the next state.
+    /// In edit mode only a script with (def execute-always true) runs, as a C# script with [ExecuteAlways] does.
+    /// The script's :export defs are this component's fields: their saved values live here, per object.</summary>
     [AddComponentMenu("p'lisp/p'lisp Behaviour")]
-    /// <summary>Runs a .plisp script on this GameObject. In edit mode only a script with
-    /// (def execute-always true) runs, as a C# script with [ExecuteAlways] does.</summary>
     [ExecuteAlways]
     public class PlispBehaviour : MonoBehaviour
     {
         [SerializeField] PlispScript script;
+
+        /// <summary>One saved field value: the name of an :export def and its value as EDN text.</summary>
+        [Serializable]
+        public class Field
+        {
+            public string name;
+            public string value;
+        }
+
+        [SerializeField] List<Field> fields = new List<Field>();
+
+        /// <summary>The field values saved on this object (overrides of the script's defaults).</summary>
+        public IReadOnlyList<Field> SavedFields => fields;
+
+        public string SavedField(string name)
+        {
+            foreach (var f in fields) if (f.name == name) return f.value;
+            return null;
+        }
+
+        /// <summary>Save a field value (EDN text) on this object, or remove it with null.</summary>
+        public void SaveField(string name, string edn)
+        {
+            fields.RemoveAll(f => f.name == name);
+            if (edn != null) fields.Add(new Field { name = name, value = edn });
+        }
 
         public PlispScript Script { get => script; set => script = value; }
 

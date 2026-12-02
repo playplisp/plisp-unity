@@ -121,6 +121,12 @@ namespace PLisp
                 if (b != null) PlispRuntime.Message(b, q.ToName(Arg(a, 1, "send")), a.Skip(2).Cast<object>().ToArray());
                 return 0;
             });
+            R("set-field!", (q, a) =>
+            {
+                var b = Go(q, Arg(a, 0, "set-field!"), "set-field!").GetComponent<PlispBehaviour>();
+                if (b != null) PlispRuntime.SetFieldFromCode(b, (string)q.FromVal(Arg(a, 1, "set-field!"), typeof(string)), Arg(a, 2, "set-field!"));
+                return 0;
+            });
             R("emit", (q, a) =>
             {
                 var b = Go(q, Arg(a, 0, "emit"), "emit").GetComponent<PlispBehaviour>();

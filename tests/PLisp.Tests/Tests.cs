@@ -193,26 +193,91 @@ namespace PLisp.Tests
             Assert.Equal("{:hits 1}", ship.State);
         }
 
+        const string Field = @"
+(ns demo.field (:require [plisp.unity :as u]))
+(def ^{:export [:double {:min 0 :max 30}]} speed 2)
+(def spin -90)
+(defn on-update [self state dt]
+  (u/translate! self [(:speed state) 0 0])
+  state)";
+
+        static PlispRuntime.FieldRow Row(PlispBehaviour b, string name) => PlispRuntime.Fields(b).Single(t => t.Name == name);
+
         [Fact]
-        public void TheInspectorSeesAndChangesAScriptsValuesWhilePlaying()
+        public void AnExportedDefIsAFieldOfEachObjectWithASlider()
         {
-            var b = Spawn("Ship", Mover);
-            var vals = PlispRuntime.Tunables(b);
-            Assert.Contains(vals, t => t.Name == "speed" && t.Value is long l && l == 2 && t.Min == null);
-            PlispRuntime.Tune(b, "speed", 10.0);
-            Input.Axes["Horizontal"] = 1;
-            PlayerLoop.RunFrame();
-            Assert.Equal(10f, b.transform.position.x);
-            Assert.Contains(PlispRuntime.Tunables(b), t => t.Name == "speed" && t.Value is double d && d == 10.0);
+            var b = Spawn("FieldA", Field);
+            var rows = PlispRuntime.Fields(b);
+            Assert.Single(rows); // spin has no :export, so it is not a field
+            Assert.Equal(2.0, Convert.ToDouble(rows[0].Value));
+            Assert.Equal(0, rows[0].Min);
+            Assert.Equal(30, rows[0].Max);
+            Assert.False(rows[0].Overridden);
+            Assert.Contains(":speed 2", b.State);
         }
 
         [Fact]
-        public void AnExportRangeOnADefBecomesASlider()
+        public void TheInspectorChangesOneObjectOnlyAndSavesItsValue()
         {
-            var b = Spawn("Slider", "(ns demo.slider) (def ^{:export [:double {:min 0 :max 30}]} speed 7) (def spin -90) (defn on-update [self state dt] state)");
-            var vals = PlispRuntime.Tunables(b);
-            Assert.Contains(vals, t => t.Name == "speed" && t.Min == 0 && t.Max == 30);
-            Assert.Contains(vals, t => t.Name == "spin" && t.Min == null && t.Max == null);
+            var a = Spawn("FieldA", Field);
+            var b = Spawn("FieldB", Field);
+            PlispRuntime.SetField(a, "speed", 10.0);
+            PlayerLoop.RunFrame();
+            Assert.Equal(10f, a.transform.position.x);
+            Assert.Equal(2f, b.transform.position.x);
+            Assert.True(Row(a, "speed").Overridden);
+            Assert.False(Row(b, "speed").Overridden);
+            Assert.Equal("10.0", a.SavedField("speed"));
+            Assert.Null(b.SavedField("speed"));
+            PlispRuntime.RevertField(a, "speed");
+            Assert.Null(a.SavedField("speed"));
+            Assert.Equal(2.0, Convert.ToDouble(Row(a, "speed").Value));
+        }
+
+        [Fact]
+        public void ASavedValueIsTheObjectsStartingState()
+        {
+            var go = new GameObject("FieldSaved") { activeSelf = false };
+            var b = go.AddComponent<PlispBehaviour>();
+            b.Script = PlispScript.Create(Field, "demo.field");
+            b.SaveField("speed", "5");
+            go.SetActive(true);
+            b.SendMessageStart();
+            PlayerLoop.RunFrame();
+            Assert.Equal(5f, b.transform.position.x);
+            Assert.True(Row(b, "speed").Overridden);
+        }
+
+        [Fact]
+        public void ANewDefaultReachesObjectsThatFollowItButNotChangedOnes()
+        {
+            var plain = Spawn("FieldA", Field);
+            var own = Spawn("FieldB", Field);
+            var lives = Spawn("Lives", "(ns demo.lives) (def ^{:export [:int {:min 0 :max 9}]} lives 3) (defn on-hit [self state] (update state :lives dec)) (defn on-update [self state dt] state)");
+            PlispRuntime.SetField(own, "speed", 7.0);
+            PlispRuntime.Message(lives, "on-hit");
+            PlispRuntime.Eval("(+ 1 2)");
+            PlayerLoop.RunFrame();
+            Assert.Contains(":lives 2", lives.State); // an eval that changes no def touches no field
+            PlispRuntime.Eval("(ns demo.field) (def ^{:export [:double {:min 0 :max 30}]} speed 4)");
+            PlispRuntime.Eval("(ns demo.lives) (def ^{:export [:int {:min 0 :max 9}]} lives 5)");
+            PlayerLoop.RunFrame();
+            Assert.Equal(2f + 4f, plain.transform.position.x);
+            Assert.Equal(14f, own.transform.position.x);
+            Assert.Contains(":lives 2", lives.State); // the script changed it: game state, kept
+        }
+
+        [Fact]
+        public void SetFieldFromAScriptIsLikeTheInspector()
+        {
+            var b = Spawn("FieldA", Field);
+            Spawn("Setter", "(ns demo.setter (:require [plisp.unity :as u])) (defn on-update [self state dt] (when-not (:done state) (u/set-field! (u/find \"FieldA\") :speed 9)) (assoc state :done true))");
+            PlayerLoop.RunFrame();
+            Assert.True(!UnityEngine.Debug.Logs.Any(l => l.StartsWith("error")), string.Join("\n", UnityEngine.Debug.Logs));
+            PlayerLoop.RunFrame();
+            Assert.Equal("9", b.SavedField("speed"));
+            Assert.True(Row(b, "speed").Overridden);
+            Assert.Contains(":speed 9", b.State);
         }
 
         [Fact]
@@ -221,19 +286,20 @@ namespace PLisp.Tests
             Application.isPlaying = false;
             try
             {
-                var still = Spawn("EditStill", "(ns demo.still (:require [plisp.unity :as u])) (defn on-update [self state dt] (u/translate! self [1 0 0]) state)");
-                var always = Spawn("EditAlways", "(ns demo.always (:require [plisp.unity :as u])) (def execute-always true) (def ^{:export [:double {:min 0 :max 5}]} step 1) (defn on-update [self state dt] (u/translate! self [step 0 0]) state)");
+                var still = Spawn("EditStill", "(ns demo.still (:require [plisp.unity :as u])) (def ^{:export [:double]} step 2) (defn on-update [self state dt] (u/translate! self [1 0 0]) state)");
+                var always = Spawn("EditAlways", "(ns demo.always (:require [plisp.unity :as u])) (def execute-always true) (def ^{:export [:double {:min 0 :max 5}]} step 1) (defn on-update [self state dt] (u/translate! self [(:step state) 0 0]) state)");
                 PlayerLoop.RunFrame(); // the player loop does nothing in edit mode
                 Assert.Equal(0f, always.transform.position.x);
                 Assert.True(PlispRuntime.EditorTick(0.016f));
                 Assert.Equal(1f, always.transform.position.x);
                 Assert.Equal(0f, still.transform.position.x);
-                Assert.Empty(PlispRuntime.Tunables(still));
-                Assert.DoesNotContain(PlispRuntime.Tunables(always), t => t.Name == "execute-always");
-                PlispRuntime.Tune(always, "step", 3.0);
+                Assert.Equal(2.0, Convert.ToDouble(Row(still, "step").Value)); // a field shows without running
+                Assert.DoesNotContain(PlispRuntime.Fields(always), t => t.Name == "execute-always");
+                PlispRuntime.SetField(always, "step", 3.0);
                 PlispRuntime.EditorTick(0.016f);
                 Assert.Equal(4f, always.transform.position.x);
-                Assert.Equal("3.0", PlispRuntime.Eval("demo.always/step"));
+                Assert.Equal("1", PlispRuntime.Eval("demo.always/step")); // the def stays the default
+                Assert.Equal("3.0", always.SavedField("step"));
             }
             finally { Application.isPlaying = true; }
         }

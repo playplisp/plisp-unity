@@ -1,7 +1,9 @@
 ;; The ship. Arrow keys or WASD move it.
 ;; Press Play, then edit this file and save: the running game changes at once, and the ship keeps its state.
-;; Try a new speed, a new colour, a bigger ship, or a faster spin. Select Ship: its Inspector shows these
-;; values under "Script values". Drag one and the ship changes that frame. An :export range makes a slider.
+;; Try a new speed, a new colour, a bigger ship, or a faster spin.
+;; A def with :export is a field of each ship, like a public field in C#: select Ship and its Inspector shows
+;; it (a range makes a slider). The def is the default; a value set in the Inspector belongs to that ship and
+;; is saved with the scene. The script reads this ship's value from its state: (:speed state).
 ;; execute-always runs this script in edit mode too (as [ExecuteAlways] does in C#): the ship spins in the
 ;; Scene view without Play, and the sliders and live eval work there as well.
 (ns demo.ship
@@ -12,7 +14,7 @@
 (def ^{:export [:double {:min 0 :max 30}]} speed 7)
 (def ^{:export [:double {:min -1440 :max 1440}]} spin -90)
 (def ^{:export [:double {:min 0.1 :max 3}]} size 0.6)
-(def colour [1 1 1 1])
+(def ^{:export [:vector :double]} colour [1 1 1 1])
 (def hit-colour [1 0.3 0.3 1])
 
 (defn awake [self state]
@@ -21,13 +23,13 @@
 (defn on-update [self state dt]
   (let [dir [(u/axis "Horizontal") (u/axis "Vertical") 0]
         [x0 y0 x1 y1] (u/screen-bounds)
-        [x y z] (u/v+ (u/position self) (u/v* dir (* speed dt)))]
+        [x y z] (u/v+ (u/position self) (u/v* dir (* (:speed state) dt)))]
     (u/set-position! self [(u/clamp x (+ x0 0.5) (- x1 0.5))
                            (u/clamp y (+ y0 0.5) (- y1 0.5))
                            z])
-    (u/rotate! self [0 0 (* spin dt)])
-    (u/scale! self [size size size])
-    (u/set-color! self (if (pos? (:flash state)) hit-colour colour))
+    (u/rotate! self [0 0 (* (:spin state) dt)])
+    (let [k (:size state)] (u/scale! self [k k k]))
+    (u/set-color! self (if (pos? (:flash state)) hit-colour (:colour state)))
     (update state :flash #(max 0 (- % dt)))))
 
 (defn on-hit [self state]
