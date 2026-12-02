@@ -35,7 +35,8 @@
 
 (declare follow-defaults! export-vars seen-defaults)
 
-(def pending (atom nil))   ; during a step: id -> state that a message set, written back at its end
+(def pending (atom nil))
+(def field-writes (atom []))   ; during a step: [id kw v] from set-field!, applied after the step's results   ; during a step: id -> state that a message set, written back at its end
 
 (defn- state [id o] (if-let [p @pending] (get p id (:state o)) (:state o)))
 
@@ -85,6 +86,10 @@
     (when (seq news)
       (swap! objects
              (fn [m] (into {} (map (fn [[id o]] (if-let [s (get news id)] [id (assoc o :state s)] [id o]))) m))))
+    (let [ws @field-writes]
+      (when (seq ws)
+        (reset! field-writes [])
+        (swap! objects (fn [m] (reduce (fn [m [id kw v]] (if (contains? m id) (assoc-in m [id :state kw] v) m)) m ws)))))
     errs))
 
 (declare field-defaults)
@@ -206,7 +211,9 @@
              (fn [o] (-> o
                          (assoc-in [:state kw] v)
                          (update :overrides (if override? conj disj) k))))
-      (when-let [p @pending] (when (contains? p id) (swap! pending assoc-in [id kw] v)))))
+      (when-let [p @pending]
+        (when (contains? p id) (swap! pending assoc-in [id kw] v))
+        (swap! field-writes conj [id kw v]))))
   nil)
 
 (defn edit?
