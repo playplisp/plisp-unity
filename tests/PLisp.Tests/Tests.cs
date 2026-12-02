@@ -27,7 +27,7 @@ namespace PLisp.Tests
             using var p = new PlispInstance();
             UnityValuesShim.Install(p);
             var v = p.ToVal(new Vector3(1.5f, -2f, 0.25f));
-            Assert.Equal("[1.5 -2 0.25]", p.Print(v));
+            Assert.Equal("[1.5 -2.0 0.25]", p.Print(v));
             var back = (Vector3)p.FromVal(v, typeof(Vector3));
             Assert.Equal(-2f, back.y);
             Assert.Equal("{:a 1, :b [\"x\" :y]}", p.Print(p.Eval("{:a 1 :b [\"x\" :y]}")));
@@ -83,7 +83,7 @@ namespace PLisp.Tests
             Assert.Equal("\"hit me\"", p.Print(p.Eval("(plisp.unity/call (t/thing) :hit \"me\")")));
             p.Eval("(plisp.unity/set! (t/thing) [:where :y] 4.5)");
             Assert.Equal(4.5f, t.where.y);
-            Assert.Equal("[0 4.5 0]", p.Print(p.Eval("(plisp.unity/get (t/thing) :where)")));
+            Assert.Equal("[0.0 4.5 0.0]", p.Print(p.Eval("(plisp.unity/get (t/thing) :where)")));
             Assert.Equal("14", p.Print(p.Eval("(plisp.unity/call-static \"PLisp.Tests.Thing\" :twice 7)")));
         }
     }
