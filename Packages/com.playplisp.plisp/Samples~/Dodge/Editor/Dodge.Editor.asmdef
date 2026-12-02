@@ -1,6 +1,0 @@
-{
-    "name": "PLisp.Samples.Dodge.Editor",
-    "references": ["PLisp"],
-    "includePlatforms": ["Editor"],
-    "autoReferenced": false
-}
