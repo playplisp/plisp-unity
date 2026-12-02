@@ -86,8 +86,9 @@ namespace PLisp.Tests
                 }
                 StringAssert.Contains("5:value1:3", got.ToString());
             }
+            var before = b.transform.position.x;
             PlispRuntime.EditorTick(0.016f);
-            Assert.AreEqual(5f, b.transform.position.x, 1e-4, "a def changed over nREPL drives the next edit-mode frame");
+            Assert.AreEqual(5f, b.transform.position.x - before, 1e-4, "a def changed over nREPL drives the next edit-mode frame");
         }
     }
 }
