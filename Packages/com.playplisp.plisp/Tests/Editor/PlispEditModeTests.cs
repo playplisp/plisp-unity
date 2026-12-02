@@ -71,8 +71,8 @@ namespace PLisp.Tests
             using (var c = new TcpClient("127.0.0.1", port))
             {
                 var s = c.GetStream();
-                const string code = "(do (in-ns 'test.spinner) (def step 5) (+ 1 2))";
-                var msg = "d2:op4:eval4:code" + Encoding.UTF8.GetByteCount(code) + ":" + code + "2:id1:1e";
+                const string code = "(def step 5) (+ 1 2)";
+                var msg = "d4:code" + Encoding.UTF8.GetByteCount(code) + ":" + code + "2:id1:12:ns12:test.spinner2:op4:evale";
                 var bytes = Encoding.UTF8.GetBytes(msg);
                 s.Write(bytes, 0, bytes.Length);
                 var got = new StringBuilder();
