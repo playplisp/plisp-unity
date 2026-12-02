@@ -194,6 +194,19 @@ namespace PLisp.Tests
         }
 
         [Fact]
+        public void TheInspectorSeesAndChangesAScriptsValuesWhilePlaying()
+        {
+            var b = Spawn("Ship", Mover);
+            var vals = PlispRuntime.Tunables(b);
+            Assert.Contains(vals, kv => kv.Key == "speed" && kv.Value is long l && l == 2);
+            PlispRuntime.Tune(b, "speed", 10.0);
+            Input.Axes["Horizontal"] = 1;
+            PlayerLoop.RunFrame();
+            Assert.Equal(10f, b.transform.position.x);
+            Assert.Contains(PlispRuntime.Tunables(b), kv => kv.Key == "speed" && kv.Value is double d && d == 10.0);
+        }
+
+        [Fact]
         public void ShutdownRemovesThePlayerLoopSteps()
         {
             Spawn("Ship", Mover);

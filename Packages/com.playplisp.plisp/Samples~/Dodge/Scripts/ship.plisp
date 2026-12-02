@@ -1,13 +1,15 @@
 ;; The ship. Arrow keys or WASD move it.
 ;; Press Play, then edit this file and save: the running game changes at once, and the ship keeps its state.
-;; Try a new speed, a new colour, or a faster spin.
+;; Try a new speed, a new colour, a bigger ship, or a faster spin. While it plays, the Inspector of the Ship
+;; object also shows these values under "Script values (live)": drag one and the ship changes that frame.
 (ns demo.ship
   (:require [plisp.unity :as u]))
 
 (def speed 7)
 (def spin -90)
-(def colours {:ok [1 1 1 1]
-              :hit [1 0.3 0.3 1]})
+(def size 0.6)
+(def colour [1 1 1 1])
+(def hit-colour [1 0.3 0.3 1])
 
 (defn awake [self state]
   (assoc state :hits 0 :flash 0))
@@ -20,7 +22,8 @@
                            (u/clamp y (+ y0 0.5) (- y1 0.5))
                            z])
     (u/rotate! self [0 0 (* spin dt)])
-    (u/set-color! self (if (pos? (:flash state)) (:hit colours) (:ok colours)))
+    (u/scale! self [size size size])
+    (u/set-color! self (if (pos? (:flash state)) hit-colour colour))
     (update state :flash #(max 0 (- % dt)))))
 
 (defn on-hit [self state]

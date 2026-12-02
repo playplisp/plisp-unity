@@ -164,6 +164,38 @@ namespace PLisp
             });
         }
 
+        /// <summary>The script's numbers, booleans and small number vectors (its public defs), for the
+        /// Inspector. Values are long, double, bool or double[].</summary>
+        public static List<KeyValuePair<string, object>> Tunables(PlispBehaviour b)
+        {
+            var r = new List<KeyValuePair<string, object>>();
+            if (!Running || b == null || b.Script == null || !ids.ContainsKey(b)) return r;
+            Cross(() =>
+            {
+                var v = inst.Call(inst.Resolve("plisp.unity.rt/tunables"), inst.String(b.Script.Namespace));
+                int n = inst.Count(v);
+                for (int i = 0; i < n; i++)
+                {
+                    var pair = inst.Nth(v, i);
+                    var x = inst.Nth(pair, 1);
+                    var k = inst.KindOf(x);
+                    object val = k == Kind.Bool ? inst.ToBool(x)
+                        : k == Kind.Vector ? inst.ToDoubles(x)
+                        : k == Kind.Int ? inst.ToInt(x) : (object)inst.ToDouble(x);
+                    r.Add(new KeyValuePair<string, object>(inst.ToStr(inst.Nth(pair, 0)), val));
+                }
+            });
+            return r;
+        }
+
+        /// <summary>Change one of the script's defs in the running game (the Inspector uses it).</summary>
+        public static void Tune(PlispBehaviour b, string name, object value)
+        {
+            if (!Running || b == null || b.Script == null) return;
+            Cross(() => Report(inst.Call(inst.Resolve("plisp.unity.rt/tune!"), inst.String(b.Script.Namespace),
+                inst.String(name), inst.ToVal(value)), b));
+        }
+
         public static string StateOf(PlispBehaviour b)
         {
             if (!Running || !ids.TryGetValue(b, out var id)) return "";

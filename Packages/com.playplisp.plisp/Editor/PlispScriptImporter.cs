@@ -129,12 +129,70 @@ namespace PLisp.Editor
             DrawDefaultInspector();
             var b = (PlispBehaviour)target;
             if (b.Script != null) EditorGUILayout.LabelField("Namespace", b.Script.Namespace);
-            if (EditorApplication.isPlaying)
+            if (!EditorApplication.isPlaying)
             {
-                EditorGUILayout.LabelField("State", EditorStyles.boldLabel);
-                EditorGUILayout.SelectableLabel(b.State, EditorStyles.wordWrappedLabel, GUILayout.MinHeight(40));
-                Repaint();
+                if (b.Script != null)
+                    EditorGUILayout.HelpBox("Press Play to see and change this script's values here.", MessageType.None);
+                return;
             }
+            var values = PlispRuntime.Tunables(b);
+            if (values.Count > 0)
+            {
+                EditorGUILayout.Space();
+                EditorGUILayout.LabelField("Script values (live)", EditorStyles.boldLabel);
+                foreach (var kv in values)
+                {
+                    var label = kv.Key;
+                    object changed = null;
+                    EditorGUI.BeginChangeCheck();
+                    switch (kv.Value)
+                    {
+                        case bool on:
+                            var nb = EditorGUILayout.Toggle(label, on);
+                            if (EditorGUI.EndChangeCheck()) changed = nb;
+                            break;
+                        case long l:
+                            var nl = EditorGUILayout.LongField(label, l);
+                            if (EditorGUI.EndChangeCheck()) changed = nl;
+                            break;
+                        case double d:
+                            var nd = EditorGUILayout.DoubleField(label, d);
+                            if (EditorGUI.EndChangeCheck()) changed = nd;
+                            break;
+                        case double[] v:
+                            var nv = VectorField(label, v);
+                            if (EditorGUI.EndChangeCheck()) changed = nv;
+                            break;
+                        default:
+                            EditorGUI.EndChangeCheck();
+                            break;
+                    }
+                    if (changed != null) PlispRuntime.Tune(b, label, changed);
+                }
+                EditorGUILayout.HelpBox("Changes last until you stop playing. To keep one, change the (def ...) in the script and save.", MessageType.None);
+            }
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("State", EditorStyles.boldLabel);
+            EditorGUILayout.SelectableLabel(b.State, EditorStyles.wordWrappedLabel, GUILayout.MinHeight(40));
+            Repaint();
+        }
+
+        static double[] VectorField(string label, double[] v)
+        {
+            if (v.Length == 4 && label.Contains("colo"))
+            {
+                var c = EditorGUILayout.ColorField(label, new Color((float)v[0], (float)v[1], (float)v[2], (float)v[3]));
+                return new double[] { c.r, c.g, c.b, c.a };
+            }
+            Vector4 x = v.Length switch
+            {
+                2 => EditorGUILayout.Vector2Field(label, new Vector2((float)v[0], (float)v[1])),
+                3 => EditorGUILayout.Vector3Field(label, new Vector3((float)v[0], (float)v[1], (float)v[2])),
+                _ => EditorGUILayout.Vector4Field(label, new Vector4((float)v[0], (float)v[1], (float)v[2], (float)v[3])),
+            };
+            var r = new double[v.Length];
+            for (int i = 0; i < r.Length; i++) r[i] = x[i];
+            return r;
         }
     }
 }

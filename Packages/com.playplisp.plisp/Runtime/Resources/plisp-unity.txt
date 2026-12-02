@@ -105,3 +105,24 @@
   (swap! vars (fn [m] (into {} (remove (fn [[[n _] _]] (= n ns)) m))))
   (swap! failed (fn [s] (set (remove #(= ns (:ns (get @objects %))) s))))
   nil)
+
+(defn- tunable? [x]
+  (or (number? x) (boolean? x)
+      (and (vector? x) (<= 2 (count x) 4) (every? number? x))))
+
+(defn tunables
+  "The namespace's public defs that the Inspector can show and change while the game plays: numbers,
+  booleans and vectors of 2 to 4 numbers. Returns [[name value] ...], sorted by name."
+  [ns]
+  (if-let [n (find-ns (symbol ns))]
+    (->> (ns-publics n)
+         (keep (fn [[k v]] (let [x @v] (when (and (not (fn? x)) (tunable? x)) [(str k) x]))))
+         (sort-by first)
+         vec)
+    []))
+
+(defn tune!
+  "Set ns/name to v in the running game. Code that reads the def sees the new value on its next frame."
+  [ns name v]
+  (alter-var-root (ns-resolve (symbol ns) (symbol name)) (constantly v))
+  nil)
