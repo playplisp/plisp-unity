@@ -33,7 +33,7 @@
 
 (defn defines? [ns f] (some? (lookup ns f)))
 
-(declare follow-defaults! export-vars)
+(declare follow-defaults! export-vars seen-defaults)
 
 (def pending (atom nil))   ; during a step: id -> state that a message set, written back at its end
 
@@ -93,7 +93,10 @@
   "Register an object. overrides is {\"speed\" 20}: the field values saved on this object's component. The
   state starts with every field of the script, its saved value or the def's default."
   [id ns self state overrides]
-  (let [fields (merge (field-defaults ns) (into {} (map (fn [[k v]] [(keyword k) v])) overrides))]
+  (let [defaults (field-defaults ns)
+        fields (merge defaults (into {} (map (fn [[k v]] [(keyword k) v])) overrides))]
+    ;; The defaults this object started from, so a def changed before its first frame still reaches it.
+    (when-not (contains? @seen-defaults ns) (swap! seen-defaults assoc ns defaults))
     (swap! objects assoc id {:ns ns :self self :state (merge fields state) :overrides (set (keys overrides))}))
   (swap! failed disj id)
   (run id "awake" []))
