@@ -270,8 +270,8 @@ namespace PLisp.Tests
         [Fact]
         public void SetFieldFromAScriptIsLikeTheInspector()
         {
-            var b = Spawn("FieldA", Field);
-            Spawn("Setter", "(ns demo.setter (:require [plisp.unity :as u])) (defn on-update [self state dt] (when-not (:done state) (u/set-field! (u/find \"FieldA\") :speed 9)) (assoc state :done true))");
+            var b = Spawn("FieldSetTarget", Field);
+            Spawn("Setter", "(ns demo.setter (:require [plisp.unity :as u])) (defn on-update [self state dt] (when-not (:done state) (u/set-field! (u/find \"FieldSetTarget\") :speed 9)) (assoc state :done true))");
             PlayerLoop.RunFrame();
             Assert.True(!UnityEngine.Debug.Logs.Any(l => l.StartsWith("error")), string.Join("\n", UnityEngine.Debug.Logs));
             PlayerLoop.RunFrame();
