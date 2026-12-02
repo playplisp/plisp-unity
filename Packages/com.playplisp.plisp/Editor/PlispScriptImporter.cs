@@ -42,6 +42,14 @@ namespace PLisp.Editor
             EditorApplication.update += Drain;
             EditorApplication.update += Tick;
             EditorApplication.delayCall += Wake;
+            // A field saved from code (u/set-field!) marks its scene or prefab changed, selected or not.
+            PlispRuntime.SavedFieldsChanged += PlispBehaviourEditor.MarkChanged;
+            // A prefab apply, revert or change gives running objects their saved values again.
+            PrefabUtility.prefabInstanceUpdated += root =>
+            {
+                if (root == null) return;
+                foreach (var b in root.GetComponentsInChildren<PlispBehaviour>(true)) PlispRuntime.ResyncFields(b);
+            };
             try
             {
                 watcher = new FileSystemWatcher(Application.dataPath, "*.plisp")
@@ -153,17 +161,9 @@ namespace PLisp.Editor
     [CustomEditor(typeof(PlispBehaviour))]
     public class PlispBehaviourEditor : UnityEditor.Editor
     {
-        void OnEnable()
-        {
-            Undo.undoRedoPerformed += AfterUndo;
-            PlispRuntime.SavedFieldsChanged += MarkChanged;
-        }
+        void OnEnable() => Undo.undoRedoPerformed += AfterUndo;
 
-        void OnDisable()
-        {
-            Undo.undoRedoPerformed -= AfterUndo;
-            PlispRuntime.SavedFieldsChanged -= MarkChanged;
-        }
+        void OnDisable() => Undo.undoRedoPerformed -= AfterUndo;
 
         void AfterUndo()
         {
@@ -172,7 +172,7 @@ namespace PLisp.Editor
             Repaint();
         }
 
-        static void MarkChanged(PlispBehaviour b)
+        internal static void MarkChanged(PlispBehaviour b)
         {
             if (b == null || EditorApplication.isPlaying) return;
             EditorUtility.SetDirty(b);
@@ -193,6 +193,9 @@ namespace PLisp.Editor
             {
                 object changed = null;
                 bool revert = false;
+                // The schema picks the control: speed 7 with [:double ...] gets a float slider, not an int one.
+                if (t.Type == "double" && t.Value is long asLong) t.Value = (double)asLong;
+                if (t.Type == "int" && t.Value is double asDouble && asDouble == System.Math.Floor(asDouble)) t.Value = (long)asDouble;
                 var label = ObjectNames.NicifyVariableName(t.Name.Replace('-', '_'));
                 EditorGUILayout.BeginHorizontal();
                 var bold = EditorStyles.label.fontStyle;
@@ -235,6 +238,7 @@ namespace PLisp.Editor
                         break;
                     }
                     default:
+                        // Keywords, maps and the like: shown, not edited here (edit the def, or u/set-field!).
                         EditorGUI.EndChangeCheck();
                         EditorGUILayout.LabelField(label, t.Value == null ? "nil" : t.Value.ToString());
                         break;

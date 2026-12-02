@@ -36,7 +36,14 @@
 (declare follow-defaults! export-vars seen-defaults)
 
 (def pending (atom nil))
-(def field-writes (atom []))   ; during a step: [id kw v] from set-field!, applied after the step's results   ; during a step: id -> state that a message set, written back at its end
+(def field-writes (atom []))   ; [id kw v] from set-field! during a call, applied after the call's own result
+(def calls (atom 0))           ; how deep we are in script calls
+
+(defn- flush-field-writes! []
+  (let [ws @field-writes]
+    (when (seq ws)
+      (reset! field-writes [])
+      (swap! objects (fn [m] (reduce (fn [m [id kw v]] (if (contains? m id) (assoc-in m [id :state kw] v) m)) m ws))))))   ; during a step: id -> state that a message set, written back at its end
 
 (defn- state [id o] (if-let [p @pending] (get p id (:state o)) (:state o)))
 
@@ -46,11 +53,13 @@
   [id o f args]
   (if-let [fun (when-not (contains? @failed id) (lookup (:ns o) f))]
     (try
+      (swap! calls inc)
       (let [s (apply fun (:self o) (state id o) args)]
         [nil (when (map? s) s)])
       (catch :default e
         (swap! failed conj id)
-        [(str (:ns o) "/" f ": " (or (ex-message e) (str e))) nil]))
+        [(str (:ns o) "/" f ": " (or (ex-message e) (str e))) nil])
+      (finally (swap! calls dec)))
     [nil nil]))
 
 (defn run
@@ -62,6 +71,7 @@
         (if @pending
           (swap! pending assoc id s)
           (swap! objects assoc-in [id :state] s)))
+      (when (and (nil? @pending) (zero? @calls)) (flush-field-writes!))
       e)))
 
 (defn step
@@ -86,10 +96,7 @@
     (when (seq news)
       (swap! objects
              (fn [m] (into {} (map (fn [[id o]] (if-let [s (get news id)] [id (assoc o :state s)] [id o]))) m))))
-    (let [ws @field-writes]
-      (when (seq ws)
-        (reset! field-writes [])
-        (swap! objects (fn [m] (reduce (fn [m [id kw v]] (if (contains? m id) (assoc-in m [id :state kw] v) m)) m ws)))))
+    (when (zero? @calls) (flush-field-writes!))
     errs))
 
 (declare field-defaults)
@@ -186,7 +193,8 @@
       (when (not= now was) (swap! seen-defaults assoc ns now)))))
 
 (defn fields
-  "The Inspector's rows for one object: [[name value min max overridden?] ...]. Without a running object
+  "The Inspector's rows for one object: [[name value min max overridden? type] ...], type being the schema's
+  head such as \"double\". Without a running object
   (an edit-mode script that is not execute-always), values are the saved overrides or the defaults."
   [ns id overrides]
   (let [o (get @objects id)
@@ -197,8 +205,9 @@
                      x (cond o (get st kw)
                              (contains? overrides k) (get overrides k)
                              :else (current ns k))
-                     [lo hi] (export-range schema)]]
-           [k x lo hi (contains? over k)]))))
+                     [lo hi] (export-range schema)
+                     head (if (vector? schema) (first schema) schema)]]
+           [k x lo hi (contains? over k) (when (keyword? head) (name head))]))))
 
 (defn set-field!
   "Set one object's field. override? true keeps it as this object's own value; false goes back to following
@@ -212,8 +221,8 @@
                          (assoc-in [:state kw] v)
                          (update :overrides (if override? conj disj) k))))
       (when-let [p @pending]
-        (when (contains? p id) (swap! pending assoc-in [id kw] v))
-        (swap! field-writes conj [id kw v]))))
+        (when (contains? p id) (swap! pending assoc-in [id kw] v)))
+      (when (pos? @calls) (swap! field-writes conj [id kw v]))))
   nil)
 
 (defn edit?

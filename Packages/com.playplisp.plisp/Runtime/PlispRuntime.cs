@@ -187,6 +187,16 @@ namespace PLisp
             public object Value;
             public double? Min, Max;
             public bool Overridden;
+            /// <summary>The schema's type, such as "double" or "int", or null.</summary>
+            public string Type;
+        }
+
+        /// <summary>A field value the Inspector cannot edit (a keyword, a map, ...), shown as EDN text.</summary>
+        public sealed class EdnText
+        {
+            public readonly string Text;
+            public EdnText(string t) { Text = t; }
+            public override string ToString() => Text;
         }
 
         /// <summary>Raised when code saved a field value on a component (u/set-field! in edit mode), so the
@@ -213,10 +223,9 @@ namespace PLisp
                 case Kind.Bool: return inst.ToBool(x);
                 case Kind.Int: return inst.ToInt(x);
                 case Kind.String: return inst.ToStr(x);
-                case Kind.Vector: try { return inst.ToDoubles(x); } catch (PlispException) { return inst.Print(x); }
-                case Kind.Keyword: return ":" + inst.ToName(x);
+                case Kind.Vector: try { return inst.ToDoubles(x); } catch (PlispException) { return new EdnText(inst.Print(x)); }
             }
-            try { return inst.ToDouble(x); } catch (PlispException) { return inst.Print(x); }
+            try { return inst.ToDouble(x); } catch (PlispException) { return new EdnText(inst.Print(x)); }
         }
 
         /// <summary>The object's fields (its script's :export defs), with this object's values.</summary>
@@ -243,6 +252,7 @@ namespace PLisp
                         Min = inst.KindOf(lo) == Kind.Nil ? (double?)null : inst.ToDouble(lo),
                         Max = inst.KindOf(hi) == Kind.Nil ? (double?)null : inst.ToDouble(hi),
                         Overridden = inst.ToBool(inst.Nth(row, 4)),
+                        Type = inst.KindOf(inst.Nth(row, 5)) == Kind.String ? inst.ToStr(inst.Nth(row, 5)) : null,
                     });
                 }
             });
@@ -295,10 +305,10 @@ namespace PLisp
         /// <summary>u/set-field! from a script or the REPL: like the Inspector.</summary>
         internal static void SetFieldFromCode(PlispBehaviour b, string name, uint value)
         {
-            if (!ids.TryGetValue(b, out var id)) return;
-            Report(inst.Call(inst.Resolve("plisp.unity.rt/set-field!"), inst.Int(id), inst.String(name), value, inst.Bool(true)), b);
             b.SaveField(name, inst.Print(value));
             SavedFieldsChanged?.Invoke(b);
+            if (ids.TryGetValue(b, out var id))
+                Report(inst.Call(inst.Resolve("plisp.unity.rt/set-field!"), inst.Int(id), inst.String(name), value, inst.Bool(true)), b);
         }
 
         public static string StateOf(PlispBehaviour b)

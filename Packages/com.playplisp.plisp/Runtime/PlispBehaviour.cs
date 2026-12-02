@@ -37,8 +37,13 @@ namespace PLisp
         /// <summary>Save a field value (EDN text) on this object, or remove it with null.</summary>
         public void SaveField(string name, string edn)
         {
-            fields.RemoveAll(f => f.name == name);
-            if (edn != null) fields.Add(new Field { name = name, value = edn });
+            // Edit in place and keep the list sorted by name: prefab overrides of a list match by index, so
+            // the order must not change when a value does.
+            int i = fields.FindIndex(f => f.name == name);
+            if (edn == null) { if (i >= 0) fields.RemoveAt(i); return; }
+            if (i >= 0) { fields[i].value = edn; return; }
+            int at = fields.FindIndex(f => string.CompareOrdinal(f.name, name) > 0);
+            fields.Insert(at < 0 ? fields.Count : at, new Field { name = name, value = edn });
         }
 
         public PlispScript Script { get => script; set => script = value; }
