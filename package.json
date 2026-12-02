@@ -1,6 +1,6 @@
 {
   "name": "com.playplisp.plisp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "p'lisp",
   "description": "p'lisp (Clojure for tiny places) as a scripting language for Unity: .plisp scripts on GameObjects, hot reload while the game plays, and a REPL.",
   "unity": "2021.3",
