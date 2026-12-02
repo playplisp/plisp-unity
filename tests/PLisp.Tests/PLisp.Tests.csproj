@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The package's Runtime C#, compiled against UnityEngine stubs and run against the native library under
+       plain .NET (no Unity licence). Build the native library first: tools/build-native.sh. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <NoWarn>CS0618;CS0649;CS0169;CS0414;CS0067</NoWarn>
+    <NativeDir Condition="'$(NativeDir)' == ''">$(MSBuildThisFileDirectory)../../Packages/com.playplisp.plisp/Runtime/Plugins/Linux/x86_64</NativeDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Packages/com.playplisp.plisp/Runtime/**/*.cs" Link="Runtime/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(NativeDir)/libplisp_capi.so" Condition="Exists('$(NativeDir)/libplisp_capi.so')" CopyToOutputDirectory="PreserveNewest" Link="libplisp_capi.so" />
+    <None Include="$(NativeDir)/libplisp_capi.dylib" Condition="Exists('$(NativeDir)/libplisp_capi.dylib')" CopyToOutputDirectory="PreserveNewest" Link="libplisp_capi.dylib" />
+    <None Include="$(NativeDir)/plisp_capi.dll" Condition="Exists('$(NativeDir)/plisp_capi.dll')" CopyToOutputDirectory="PreserveNewest" Link="plisp_capi.dll" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+</Project>

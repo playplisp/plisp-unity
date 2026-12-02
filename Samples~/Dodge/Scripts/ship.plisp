@@ -1,0 +1,30 @@
+;; The ship. Arrow keys or WASD move it.
+;; Press Play, then edit this file and save: the running game changes at once, and the ship keeps its state.
+;; Try a new speed, a new colour, or a faster spin.
+(ns demo.ship
+  (:require [plisp.unity :as u]))
+
+(def speed 7)
+(def spin -90)
+(def colours {:ok [1 1 1 1]
+              :hit [1 0.3 0.3 1]})
+
+(defn awake [self state]
+  (assoc state :hits 0 :flash 0))
+
+(defn on-update [self state dt]
+  (let [dir [(u/axis "Horizontal") (u/axis "Vertical") 0]
+        [x0 y0 x1 y1] (u/screen-bounds)
+        [x y z] (u/v+ (u/position self) (u/v* dir (* speed dt)))]
+    (u/set-position! self [(u/clamp x (+ x0 0.5) (- x1 0.5))
+                           (u/clamp y (+ y0 0.5) (- y1 0.5))
+                           z])
+    (u/rotate! self [0 0 (* spin dt)])
+    (u/set-color! self (if (pos? (:flash state)) (:hit colours) (:ok colours)))
+    (update state :flash #(max 0 (- % dt)))))
+
+(defn on-hit [self state]
+  (u/log "hit" (inc (:hits state)))
+  (-> state
+      (update :hits inc)
+      (assoc :flash 0.3)))
