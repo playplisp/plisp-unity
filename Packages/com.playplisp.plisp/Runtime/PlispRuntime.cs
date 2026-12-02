@@ -108,7 +108,9 @@ namespace PLisp
 
         // ---- objects --------------------------------------------------------------------------------------
 
-        internal static void Add(PlispBehaviour b)
+        /// <summary>Register a behaviour with the runtime. PlispBehaviour does this itself as it wakes; the editor
+        /// calls it for objects already in a scene. Does nothing if it is registered already.</summary>
+        public static void Add(PlispBehaviour b)
         {
             if (Running && ids.ContainsKey(b)) return;
             if (b.Script == null)
