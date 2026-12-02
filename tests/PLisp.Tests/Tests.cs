@@ -281,6 +281,27 @@ namespace PLisp.Tests
         }
 
         [Fact]
+        public void SetFieldOnItselfInAMessageIsKept()
+        {
+            var b = Spawn("SelfSet", "(ns demo.selfset (:require [plisp.unity :as u])) (def ^{:export [:double]} speed 2) (defn on-boost [self state] (u/set-field! self :speed 20) state) (defn on-update [self state dt] state)");
+            PlispRuntime.Message(b, "on-boost");
+            Assert.True(!UnityEngine.Debug.Logs.Any(l => l.StartsWith("error")), string.Join("\n", UnityEngine.Debug.Logs));
+            Assert.Contains(":speed 20", b.State);
+            var row = Row(b, "speed");
+            Assert.True(row.Overridden);
+            Assert.Equal("double", row.Type);
+        }
+
+        [Fact]
+        public void SavedFieldsKeepTheirOrderWhenAValueChanges()
+        {
+            var b = new GameObject("Order").AddComponent<PlispBehaviour>();
+            b.SaveField("spin", "1"); b.SaveField("alpha", "2"); b.SaveField("spin", "3");
+            Assert.Equal(new[] { "alpha", "spin" }, b.SavedFields.Select(f => f.name).ToArray());
+            Assert.Equal("3", b.SavedField("spin"));
+        }
+
+        [Fact]
         public void InEditModeOnlyExecuteAlwaysScriptsRunAndTheEditorDrivesThem()
         {
             Application.isPlaying = false;
